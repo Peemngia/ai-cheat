@@ -53,6 +53,20 @@ function renderAdmin(){
       el("h3",{textContent:"โมเดลที่ผู้ใช้เลือกได้ (ไม่ติ๊กเลย = ทุกโมเดล)"}),...checks,
       btn("บันทึก",()=>adminCall("admin/settings",{defaultModel:def.value,allowed:checks.map(c=>c.firstChild).filter(c=>c.checked).map(c=>c.value)}),"btn primary"));
   }
+  if(adminTab==="models"){
+    const input=(placeholder,type="text")=>el("input",{placeholder,type,autocomplete:"off"});
+    const name=input("ชื่อ เช่น OpenRouter"), base=input("Base URL เช่น https://openrouter.ai/api/v1"), pkey=input("API key","password"),
+      names=input("ชื่อโมเดล คั่นด้วยจุลภาค (เว้นว่าง = ดึงทั้งหมด)");
+    const add=btn("เพิ่ม API",async()=>{
+      add.disabled=true;
+      try{ const j=await (await api("admin/provider-save",{name:name.value,base:base.value,key:pkey.value,models:names.value})).json(); toast(`เพิ่มแล้ว ${j.count} โมเดล`); await loadAdmin(); await refresh(); render() }
+      catch(e){ toast(e.message); add.disabled=false }
+    },"btn primary");
+    box.append(el("h3",{textContent:"API ตัวอื่น (รูปแบบ OpenAI)"}),
+      ...d.providers.map(p=>el("div",{className:"row"},el("span",{textContent:`${p.name} · ${p.count} โมเดล · ${p.base}`}),
+        btn("ลบ",()=>{ if(confirm("ลบ "+p.name+"?")) adminCall("admin/provider-delete",{id:p.id},"ลบแล้ว") },"btn"))),
+      name,base,pkey,names,add);
+  }
   if(adminTab==="system"){
     const check=(label,v)=>{const i=el("input",{type:"checkbox",checked:v});return [i,el("label",{className:"modelpick"},i,label)]};
     const [reg,regL]=check("เปิดรับสมัครสมาชิก",s.openRegister), [mt,mtL]=check("โหมดปิดปรับปรุง (ใช้ได้เฉพาะแอดมิน)",s.maintenance), [tl,tlL]=check("ให้ผู้ใช้ค้นเว็บและรันโค้ดได้",s.tools);
