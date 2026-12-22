@@ -38,8 +38,16 @@ function renderAdmin(){
     const checks=d.models.map(m=>el("label",{className:"modelpick"},el("input",{type:"checkbox",value:m.id,checked:s.allowed.includes(m.id)}),`${m.name} (${m.id})`));
     const def=el("select",{},new Option("อัตโนมัติ",""),...d.models.map(m=>new Option(m.id,m.id)));
     def.value=s.defaultModel;
-    box.replaceChildren(el("p",{textContent:d.keyFromEnv?"ใช้ key จากตัวแปร GEMINI_API_KEY ใน Netlify":"key เก็บไว้ที่เซิร์ฟเวอร์ ผู้ใช้มองไม่เห็น"}),key,
-      btn("สแกนโมเดล",()=>adminCall("admin/scan",{key:key.value},"สแกนเสร็จแล้ว"),"btn primary"),
+    const status=el("p",{className:"keystatus",role:"status",textContent:d.key?`บันทึก key แล้ว (${d.key}) · มี ${d.models.length} โมเดล`:"ยังไม่ได้ใส่ key"});
+    const show=btn("แสดง/ซ่อน",()=>key.type=key.type==="password"?"text":"password","btn");
+    const scan=btn("บันทึกและสแกนโมเดล",async()=>{
+      if(!d.key && !key.value.trim()) return status.textContent="วาง API key ก่อน";
+      scan.disabled=true; status.textContent="กำลังตรวจ key และสแกน...";
+      try{ const j=await (await api("admin/scan",{key:key.value})).json(); toast(`สำเร็จ พบ ${j.models.length} โมเดล`); await loadAdmin(); await refresh(); render() }
+      catch(e){ status.textContent="ไม่สำเร็จ: "+e.message; status.classList.add("error"); scan.disabled=false }
+    },"btn primary");
+    box.replaceChildren(el("p",{textContent:d.keyFromEnv?"ใช้ key จากตัวแปร GEMINI_API_KEY ใน Netlify (ถ้าจะเปลี่ยน ให้แก้ที่ Netlify)":"key เก็บไว้ที่เซิร์ฟเวอร์ ผู้ใช้มองไม่เห็น"}),key,
+      el("div",{className:"row keyrow"},scan,show),status,
       el("h3",{textContent:"โมเดลเริ่มต้น"}),def,
       el("h3",{textContent:"โมเดลที่ผู้ใช้เลือกได้ (ไม่ติ๊กเลย = ทุกโมเดล)"}),...checks,
       btn("บันทึก",()=>adminCall("admin/settings",{defaultModel:def.value,allowed:checks.map(c=>c.firstChild).filter(c=>c.checked).map(c=>c.value)}),"btn primary"));

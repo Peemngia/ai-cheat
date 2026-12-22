@@ -122,7 +122,7 @@ function previewHtml(f,all){
   }
   if(ext==="svg"||(ext==="png"&&/<svg[\s>]/i.test(f.content))) return page(f.content);
   if(ext==="csv"||ext==="xlsx") return page("<table>"+parseCsv(f.content).slice(0,1000).map(r=>"<tr>"+r.map(c=>`<td>${xml(c)}</td>`).join("")+"</tr>").join("")+"</table>");
-  if(["md","docx","pdf"].includes(ext)) return page((ext==="pdf"?'<button onclick="print()">🖨 พิมพ์ / บันทึกเป็น PDF</button>':"")+DOMPurify.sanitize(marked.parse(f.content,{breaks:true})));
+  if(["md","docx","pdf"].includes(ext)) return page((ext==="pdf"?'<button onclick="print()">⎙ พิมพ์ / บันทึกเป็น PDF</button>':"")+DOMPurify.sanitize(marked.parse(f.content,{breaks:true})));
   let text=f.content; if(ext==="json") try{ text=JSON.stringify(JSON.parse(text),null,2) }catch{}
   return page(`<pre>${xml(text)}</pre>`);
 }
@@ -133,9 +133,9 @@ function fileCards(m){
   for(const f of files) box.append(el("div",{className:"file"},
     el("span",{className:"ext",textContent:extOf(f.name).slice(0,5)||"file"}),
     el("b",{textContent:f.name,title:f.name}),
-    el("button",{className:"chip",textContent:"👁 ดูตัวอย่าง",onclick:()=>showPreview(f,files)}),
-    el("button",{className:"chip",textContent:extOf(f.name)==="pdf"&&!f.b64?"🖨 ทำ PDF":"⬇ โหลด",onclick:()=>downloadFile(f)})));
-  if(files.length>1) box.append(el("button",{className:"btn primary",textContent:`📦 แพ็กทั้งหมด ${files.length} ไฟล์ (.zip)`,onclick:()=>downloadZip(files)}));
+    el("button",{className:"chip",textContent:"◉ ดูตัวอย่าง",onclick:()=>showPreview(f,files)}),
+    el("button",{className:"chip",textContent:extOf(f.name)==="pdf"&&!f.b64?"⎙ ทำ PDF":"↓ โหลด",onclick:()=>downloadFile(f)})));
+  if(files.length>1) box.append(el("button",{className:"btn primary",textContent:`▣ แพ็กทั้งหมด ${files.length} ไฟล์ (.zip)`,onclick:()=>downloadZip(files)}));
   return box;
 }
 // newest version of every file in the conversation

@@ -26,10 +26,10 @@
   <input id="search" placeholder="ค้นหาแชต">
   <nav id="chats"></nav>
   <div class="sidefoot">
-    <button class="btn" data-open="rolesDlg">🎭 บทบาท</button>
-    <button class="btn" data-open="promptsDlg">📝 คลังพร้อมท์</button>
-    <button class="btn" data-open="setDlg">⚙️ ตั้งค่า</button>
-    <button id="adminBtn" class="btn" hidden>🛡️ แผงแอดมิน</button>
+    <button class="btn" data-open="rolesDlg">◈ บทบาท</button>
+    <button class="btn" data-open="promptsDlg">≡ คลังพร้อมท์</button>
+    <button class="btn" data-open="setDlg">✱ ตั้งค่า</button>
+    <button id="adminBtn" class="btn" hidden>◆ แผงแอดมิน</button>
     <div class="me"><span id="who"></span><button id="logout" class="btn">ออกจากระบบ</button></div>
   </div>
 </aside>
@@ -41,8 +41,8 @@
     <select id="role" aria-label="บทบาท"></select>
     <span class="grow"></span>
     <button id="ping" title="กดเพื่อวัดปิง Gemini"><i></i><span>-- ms</span></button>
-    <button id="zipAll" class="icon" title="แพ็กไฟล์ทั้งแชตเป็น .zip">📦</button>
-    <button id="export" class="icon" title="บันทึกแชตเป็นไฟล์">⬇</button>
+    <button id="zipAll" class="icon" title="แพ็กไฟล์ทั้งแชตเป็น .zip">▣</button>
+    <button id="export" class="icon" title="บันทึกแชตเป็นไฟล์">↓</button>
     <button id="theme" class="icon" title="สลับธีม">◐</button>
   </header>
   <div id="banner" hidden></div>
@@ -53,8 +53,8 @@
       <textarea id="input" rows="1" placeholder="พิมพ์ข้อความ หรือลากไฟล์มาวาง"></textarea>
       <div class="tools">
         <label class="icon" title="แนบไฟล์">＋<input id="file" type="file" multiple hidden></label>
-        <button id="web" class="chip" aria-pressed="false">🌐 ค้นเว็บ</button>
-        <button id="code" class="chip" aria-pressed="false">🧮 รันโค้ด</button>
+        <button id="web" class="chip" aria-pressed="false">⊕ ค้นเว็บ</button>
+        <button id="code" class="chip" aria-pressed="false">λ รันโค้ด</button>
         <span class="grow"></span>
         <button id="send" class="send" aria-label="ส่ง">↑</button>
       </div>
@@ -69,6 +69,7 @@
     <textarea id="global" rows="6" placeholder="วางพร้อมท์ของคุณที่นี่"></textarea></label>
   <label>ความสร้างสรรค์ (temperature) <output id="tempOut"></output>
     <input id="temp" type="range" min="0" max="2" step="0.1"></label>
+  <button id="keyBtn" class="btn primary" hidden>ใส่ API key และสแกนโมเดล</button>
   <h3>เปลี่ยนรหัสผ่าน</h3>
   <input id="oldPw" type="password" placeholder="รหัสเดิม" autocomplete="current-password">
   <input id="newPw" type="password" placeholder="รหัสใหม่" autocomplete="new-password">
@@ -108,7 +109,7 @@
 </dialog>
 
 <div id="drop">วางไฟล์ที่นี่</div>
-<div id="toast" role="status"></div>
+<div id="toast" role="status" popover="manual"></div>
 <script src="vendor/marked.js"></script>
 <script src="vendor/purify.js"></script>
 <script src="vendor/highlight.js"></script>

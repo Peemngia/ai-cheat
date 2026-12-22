@@ -26,7 +26,12 @@ async function save(c=chat){
 
 /* ---------- UI helpers ---------- */
 let toastT;
-function toast(s){ $("toast").textContent=s; $("toast").classList.add("on"); clearTimeout(toastT); toastT=setTimeout(()=>$("toast").classList.remove("on"),4000) }
+function toast(s){
+  const t=$("toast"); t.textContent=s;
+  // re-opening puts it in the top layer, above any open dialog
+  if(t.matches(":popover-open")) t.hidePopover(); t.showPopover();
+  clearTimeout(toastT); toastT=setTimeout(()=>t.hidePopover(),6000);
+}
 function el(tag,props={},...kids){ const e=Object.assign(document.createElement(tag),props); e.append(...kids); return e }
 function download(name,text){ const a=el("a",{href:URL.createObjectURL(new Blob([text])),download:name}); a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000) }
 function md(node,text){
@@ -42,7 +47,7 @@ function decorate(node){
     const btn=(t,fn)=>bar.append(el("button",{textContent:t,onclick:fn}));
     if(!fname){
       const f={name:"code."+(EXT_OF[lang]||lang||"txt"),content:raw};
-      if(/^(html|svg|markdown|md|csv|json)$/i.test(lang)) btn("▶ ดูตัวอย่าง",()=>showPreview(f,[f]));
+      if(/^(html|svg|markdown|md|csv|json)$/i.test(lang)) btn("▷ ดูตัวอย่าง",()=>showPreview(f,[f]));
       btn("ดาวน์โหลด",()=>downloadFile(f));
     }
     btn("คัดลอก",()=>navigator.clipboard.writeText(raw).then(()=>toast("คัดลอกแล้ว")));
@@ -55,7 +60,7 @@ function preview(html){
 }
 
 /* ---------- roles & prompts ---------- */
-const allRoles = () => [...ROLES,...customRoles];
+const allRoles = () => [...ROLES,...customRoles.map(r=>Object.assign(r,{icon:"★"}))];
 function renderRoles(){
   $("role").replaceChildren(...allRoles().map(r=>new Option(`${r.icon} ${r.name}`,r.id)));
   $("role").value = allRoles().some(r=>r.id===chat.role) ? chat.role : "b0";
@@ -86,8 +91,8 @@ async function refresh(){
   info = await (await api("me")).json();
   me = info.user; models = info.models;
   $("who").textContent = `${me.name} · วันนี้ ${info.usage.requests}${info.limit==null?"":"/"+info.limit} ข้อความ`;
-  $("adminBtn").hidden = me.role!=="admin";
-  const note = [info.maintenance&&"🛠 ระบบอยู่ในโหมดปิดปรับปรุง",info.announcement].filter(Boolean).join(" · ");
+  $("adminBtn").hidden = $("keyBtn").hidden = me.role!=="admin";
+  const note = [info.maintenance&&"✱ ระบบอยู่ในโหมดปิดปรับปรุง",info.announcement].filter(Boolean).join(" · ");
   $("banner").textContent = note; $("banner").hidden = !note;
   for(const id of ["web","code"]){ $(id).hidden = !info.tools && me.role!=="admin"; if($(id).hidden) $(id).ariaPressed="false" }
   renderModels();
@@ -270,7 +275,7 @@ $("temp").oninput=e=>{ store.set("temp",+e.target.value); $("tempOut").textConte
 $("roleSave").onclick=()=>{
   const name=$("roleName").value.trim(), text=$("roleText").value.trim();
   if(!name||!text) return toast("ใส่ชื่อและรายละเอียดบทบาท");
-  if(editingRole) Object.assign(editingRole,{name,text}); else customRoles.push({id:"c"+Date.now(),icon:"⭐",name,text});
+  if(editingRole) Object.assign(editingRole,{name,text}); else customRoles.push({id:"c"+Date.now(),icon:"★",name,text});
   store.set("roles:"+me.name,customRoles); editingRole=null; $("roleName").value=$("roleText").value=""; $("roleFormTitle").textContent="เพิ่มบทบาท"; renderRoles();
 };
 $("pSave").onclick=()=>{
@@ -313,6 +318,7 @@ $("restore").onchange=async e=>{
   e.target.value="";
 };
 $("zipAll").onclick=()=>downloadZip(chatFiles(),"chat-files.zip");
+$("keyBtn").onclick=()=>{ $("setDlg").close(); openAdmin("models") };
 $("adminBtn").onclick=()=>openAdmin("home");
 $("ping").onclick=()=>ping(true);
 

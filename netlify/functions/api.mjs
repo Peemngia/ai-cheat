@@ -66,8 +66,8 @@ export function createHandler(openStore, env = process.env) {
       await put("session/" + sha(token), { name: u.name, ver: u.ver, exp: Date.now() + SESSION_DAYS * DAY });
       return json({ user: pub(u) }, 200, cookie(token, SESSION_DAYS * 86400));
     }
-    async function google(p, init = {}) {
-      const key = await apiKey();
+    async function google(p, init = {}, useKey) {
+      const key = useKey || await apiKey();
       if (!key) throw new Fail(503, "แอดมินยังไม่ได้ตั้งค่า API key");
       const res = await fetch(G + p, { ...init, headers: { ...init.headers, "x-goog-api-key": key } });
       if (!res.ok) {
@@ -237,11 +237,12 @@ export function createHandler(openStore, env = process.env) {
         });
       }
       if (route === "POST admin/scan") {
-        const newKey = String(body.key || "").trim();
-        if (newKey && !env.GEMINI_API_KEY) await put("secret/gemini", { key: newKey });
+        // pasted keys often carry spaces, line breaks or quotes
+        const newKey = env.GEMINI_API_KEY ? "" : String(body.key || "").replace(/[\s"'`\u200b-\u200d\ufeff]/g, "");
+        if (newKey && !/^[\x21-\x7e]{10,300}$/.test(newKey)) throw new Fail(400, "key มีตัวอักษรผิดปกติหรือสั้นเกินไป ลองคัดลอกใหม่");
         let found = [], token = "";
         do {
-          const j = await (await google(`/v1beta/models?pageSize=1000&pageToken=${encodeURIComponent(token)}`)).json();
+          const j = await (await google(`/v1beta/models?pageSize=1000&pageToken=${encodeURIComponent(token)}`, {}, newKey)).json();
           found.push(...(j.models || [])); token = j.nextPageToken || "";
         } while (token);
         const models = found
@@ -249,6 +250,7 @@ export function createHandler(openStore, env = process.env) {
           .map(m => ({ id: m.name.replace("models/", ""), name: m.displayName || m.name }))
           .filter(m => !/tts|transcribe|live|embed|lyria|veo|imagen|robotics|translate|computer-use|decision|audio|aqa/i.test(m.id))
           .sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
+        if (newKey) await put("secret/gemini", { key: newKey }); // saved only after Google accepted it
         await put("models", models);
         await log(me.name, `สแกนโมเดล พบ ${models.length}`);
         return json({ models });

@@ -79,8 +79,7 @@ dialog.wide{width:94vw;height:88dvh}
 #frame{width:100%;height:calc(100% - 46px);border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:8px}
 #drop{position:fixed;inset:12px;border:3px dashed var(--accent);border-radius:20px;background:var(--bg);opacity:.93;display:none;place-items:center;font-size:24px;pointer-events:none;z-index:9}
 #drop.on{display:grid}
-#toast{position:fixed;left:50%;bottom:130px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:6px 16px;border-radius:10px;opacity:0;pointer-events:none;width:max-content;max-width:90vw;z-index:10}
-#toast.on{opacity:1}
+#toast{position:fixed;inset:auto auto 130px 50%;transform:translateX(-50%);margin:0;border:0;background:var(--text);color:var(--bg);padding:6px 16px;border-radius:10px;width:max-content;max-width:90vw}
 @media(max-width:760px){
   #side{position:fixed;inset:0 auto 0 0;z-index:5;transform:translateX(-100%);transition:.2s}
   body.open #side{transform:none}
@@ -114,3 +113,4 @@ body.locked>:is(#side,main,#shade){display:none}
 .file b{flex:1;min-width:120px;font-size:14px;overflow-wrap:anywhere}
 .file .ext{display:grid;place-items:center;width:42px;height:34px;border-radius:8px;background:var(--line);font-size:11px;text-transform:uppercase}
 #previewName{overflow-wrap:anywhere}
+.keyrow{margin-top:8px}.keystatus{overflow-wrap:anywhere}
