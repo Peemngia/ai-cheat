@@ -46,7 +46,7 @@ function renderAdmin(){
       try{ const j=await (await api("admin/scan",{key:key.value})).json(); toast(`สำเร็จ พบ ${j.models.length} โมเดล`); await loadAdmin(); await refresh(); render() }
       catch(e){ status.textContent="ไม่สำเร็จ: "+e.message; status.classList.add("error"); scan.disabled=false }
     },"btn primary");
-    box.replaceChildren(el("p",{textContent:d.keyFromEnv?"ใช้ key จากตัวแปร GEMINI_API_KEY ใน Netlify (ถ้าจะเปลี่ยน ให้แก้ที่ Netlify)":"key เก็บไว้ที่เซิร์ฟเวอร์ ผู้ใช้มองไม่เห็น"}),key,
+    box.replaceChildren(el("p",{textContent:d.keyFromEnv?"ใช้ key จากตัวแปร GEMINI_API_KEY ใน Vercel (ถ้าจะเปลี่ยน ให้แก้ที่ Vercel)":"key เก็บไว้ที่เซิร์ฟเวอร์ ผู้ใช้มองไม่เห็น"}),key,
       el("div",{className:"row keyrow"},scan,show),status,
       el("h3",{textContent:"โมเดลเริ่มต้น"}),def,
       el("h3",{textContent:"โมเดลที่ผู้ใช้เลือกได้ (ไม่ติ๊กเลย = ทุกโมเดล)"}),...checks,

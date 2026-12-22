@@ -189,7 +189,7 @@ async function generate(){
   const status=s=>{ node.innerHTML=""; node.append(el("span",{className:"status",textContent:s})) };
   status("กำลังคิด...");
   try{
-    const ctx={msgs,budget:3*MB,progress:status,signal:ctl.signal};
+    const ctx={msgs,budget:2.5*MB,progress:status,signal:ctl.signal};
     const contents=await history(ctx);
     const role=allRoles().find(r=>r.id===c.role)||ROLES[0];
     const system=[BASE_PROMPT,role.text,store.get("global:"+me.name,"")].filter(Boolean).join("\n\n");
@@ -226,7 +226,7 @@ async function generate(){
       }
       if(done) break;
     }
-    if(!finish) reply.error="การเชื่อมต่อถูกตัดก่อนตอบจบ (เกิน 60 วินาที?) พิมพ์ว่า \"ต่อ\"";
+    if(!finish) reply.error="การเชื่อมต่อถูกตัดก่อนตอบจบ (เกิน 300 วินาที?) พิมพ์ว่า \"ต่อ\"";
     else if(finish!=="STOP") reply.error = finish==="MAX_TOKENS" ? "คำตอบยาวเกินเพดาน พิมพ์ว่า \"ต่อ\" เพื่อให้เขียนต่อ" : "หยุดตอบเพราะ: "+finish;
   }catch(e){
     reply.error = e.name==="AbortError" ? "หยุดแล้ว" : "เกิดข้อผิดพลาด: " + (e.status===413||e.status===500 ? "คำขออาจใหญ่เกินไป ลองเริ่มแชตใหม่" : e.message);
