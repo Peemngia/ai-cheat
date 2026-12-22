@@ -1,0 +1,90 @@
+:root{--bg:#faf9f5;--side:#f0eee6;--card:#fff;--text:#29261f;--mute:#77736a;--line:#e3e0d6;--accent:#c2603d;--user:#eeebe1}
+:root[data-theme=dark]{--bg:#262624;--side:#1f1e1d;--card:#30302e;--text:#ecebe4;--mute:#a3a097;--line:#43423e;--accent:#d97757;--user:#141413}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:flex;height:100dvh;overflow:hidden;background:var(--bg);color:var(--text);font:16px/1.7 system-ui,"Noto Sans Thai",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;border-radius:8px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+a{color:var(--accent)}
+.grow{flex:1}
+#side{width:270px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:8px;padding:14px}
+.brand{font:600 20px Georgia,serif}.logo{color:var(--accent)}
+.btn{border:1px solid var(--line);padding:6px 14px;background:var(--card)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+input:not([type=checkbox]):not([type=range]),textarea,select{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+#chats{flex:1;overflow:auto}
+.item{display:flex;align-items:center;gap:4px;border-radius:8px}
+.item:hover,.item.on{background:var(--line)}
+.item .pick{flex:1;min-width:0;text-align:left;padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item button:not(.pick){color:var(--mute);font-size:13px}
+.sidefoot{display:grid;gap:6px}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+header{display:flex;gap:8px;align-items:center;padding:10px 14px}
+header select{width:auto;min-width:0;max-width:40%;background:transparent;text-overflow:ellipsis}
+.icon{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:8px;cursor:pointer}
+.icon:hover{background:var(--line)}
+#menu{display:none}
+#scroll{flex:1;overflow:auto;padding:0 16px}
+#msgs,footer>*{max-width:760px;margin:0 auto}
+#msgs{padding:16px 0 30px}
+.hello{text-align:center;margin-top:16vh}
+.hello h1{font:400 34px Georgia,"Noto Serif Thai",serif;margin:0}
+.hello p{color:var(--mute)}
+.suggest{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:20px}
+.msg{margin:18px 0;display:flex}
+.msg .body{min-width:0;width:100%}
+.msg.user{justify-content:flex-end}
+.msg.user .body{width:auto;max-width:85%}
+.msg.user .text{background:var(--user);padding:10px 16px;border-radius:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.user .text:empty{display:none}
+.text{overflow-wrap:anywhere}
+.text table{border-collapse:collapse;display:block;overflow:auto}.text td,.text th{border:1px solid var(--line);padding:4px 10px}
+.text pre{margin:0 0 14px;overflow:auto}
+.text pre code{display:block;border-radius:0 0 10px 10px;font-size:13.5px;overflow-wrap:normal}
+.text pre code:not(.hljs){background:#282c34;color:#abb2bf;padding:1em}
+.codebar{display:flex;gap:4px;justify-content:flex-end;align-items:center;background:#21252b;color:#abb2bf;border-radius:10px 10px 0 0;padding:2px 8px;font-size:12px}
+.codebar span{margin-right:auto}.codebar button{color:inherit;font-size:12px}
+.acts{display:flex;gap:6px;opacity:.55}.acts button{font-size:12px;color:var(--mute);padding:2px 4px}
+.msg.user .acts{justify-content:flex-end}
+.status{color:var(--mute);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.4}}
+@media(prefers-reduced-motion:reduce){.status{animation:none}}
+.error{color:#c0392b;font-size:14px}
+.gen{max-width:100%;border-radius:12px}
+.sources{display:flex;flex-wrap:wrap;gap:6px;font-size:12px}
+.sources a{border:1px solid var(--line);border-radius:20px;padding:1px 10px}
+footer{padding:0 16px max(8px,env(safe-area-inset-bottom))}
+#composer{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:10px 12px;box-shadow:0 4px 20px #0000000f}
+#composer textarea{border:0;background:none;resize:none;padding:4px;outline:0;display:block}
+.tools{display:flex;gap:6px;align-items:center}
+.chip{border:1px solid var(--line);border-radius:20px;padding:3px 12px;font-size:13px}
+.chip[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:#c2603d1a}
+.send{width:36px;height:36px;background:var(--accent);color:#fff;font-size:18px}
+.note{font-size:12px;color:var(--mute);text-align:center;margin-block:4px}
+#atts,.msg .atts{display:flex;flex-wrap:wrap;gap:8px;max-height:150px;overflow:auto}
+.msg.user .atts{justify-content:flex-end;margin-bottom:6px}
+.att{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:6px 8px;max-width:240px;background:var(--card)}
+.att img,.att .ext{width:40px;height:40px;border-radius:8px;object-fit:cover;flex:none}
+.att .ext{display:grid;place-items:center;background:var(--line);font-size:11px;text-transform:uppercase}
+.att div{min-width:0;line-height:1.3}.att b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.att small{color:var(--mute)}
+dialog{width:min(520px,94vw);max-height:88dvh;border:1px solid var(--line);border-radius:18px;background:var(--bg);color:var(--text);padding:20px}
+dialog::backdrop{background:#0007}
+dialog label{display:block;margin:10px 0}
+dialog h2{margin:0 0 8px;font:600 22px Georgia,serif}
+dialog>input,dialog>textarea{margin-bottom:8px}
+.row{display:flex;gap:8px;align-items:center}label.row{display:flex}.end{justify-content:flex-end}
+.list{max-height:240px;overflow:auto}
+dialog.wide{width:94vw;height:88dvh}
+#frame{width:100%;height:calc(100% - 46px);border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:8px}
+#drop{position:fixed;inset:12px;border:3px dashed var(--accent);border-radius:20px;background:var(--bg);opacity:.93;display:none;place-items:center;font-size:24px;pointer-events:none;z-index:9}
+#drop.on{display:grid}
+#toast{position:fixed;left:50%;bottom:130px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:6px 16px;border-radius:10px;opacity:0;pointer-events:none;width:max-content;max-width:90vw;z-index:10}
+#toast.on{opacity:1}
+@media(max-width:760px){
+  #side{position:fixed;inset:0 auto 0 0;z-index:5;transform:translateX(-100%);transition:.2s}
+  body.open #side{transform:none}
+  body.open #shade{position:fixed;inset:0;background:#0006;z-index:4}
+  #menu{display:inline-grid}
+  .hello h1{font-size:27px}
+}

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Nova Chat</title>
+<link rel="stylesheet" href="vendor/highlight.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="side">
+  <div class="brand"><span class="logo">✦</span> Nova Chat</div>
+  <button id="newChat" class="btn primary">+ แชตใหม่</button>
+  <input id="search" placeholder="ค้นหาแชต">
+  <nav id="chats"></nav>
+  <div class="sidefoot">
+    <button class="btn" data-open="rolesDlg">🎭 บทบาท</button>
+    <button class="btn" data-open="promptsDlg">📝 คลังพร้อมท์</button>
+    <button class="btn" data-open="setDlg">⚙️ ตั้งค่า / API key</button>
+  </div>
+</aside>
+<div id="shade"></div>
+<main>
+  <header>
+    <button id="menu" class="icon" aria-label="เมนู">☰</button>
+    <select id="model" aria-label="โมเดล"><option value="">ใส่ API key ก่อน</option></select>
+    <select id="role" aria-label="บทบาท"></select>
+    <span class="grow"></span>
+    <button id="export" class="icon" title="บันทึกแชตเป็นไฟล์">⬇</button>
+    <button id="theme" class="icon" title="สลับธีม">◐</button>
+  </header>
+  <section id="scroll"><div id="msgs"></div></section>
+  <footer>
+    <div id="composer">
+      <div id="atts"></div>
+      <textarea id="input" rows="1" placeholder="พิมพ์ข้อความ หรือลากไฟล์มาวาง"></textarea>
+      <div class="tools">
+        <label class="icon" title="แนบไฟล์">＋<input id="file" type="file" multiple hidden></label>
+        <button id="web" class="chip" aria-pressed="false">🌐 ค้นเว็บ</button>
+        <button id="code" class="chip" aria-pressed="false">🧮 รันโค้ด</button>
+        <span class="grow"></span>
+        <button id="send" class="send" aria-label="ส่ง">↑</button>
+      </div>
+    </div>
+    <p class="note">AI อาจตอบผิดได้ ควรตรวจข้อมูลสำคัญ</p>
+  </footer>
+</main>
+
+<dialog id="setDlg">
+  <h2>ตั้งค่า</h2>
+  <label>Gemini API key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">สร้างที่นี่</a>)
+    <input id="key" type="password" autocomplete="off" placeholder="วาง API key"></label>
+  <label class="row"><input id="remember" type="checkbox"> จำ key ไว้ในเครื่องนี้</label>
+  <button id="scan" class="btn primary">สแกนโมเดล</button>
+  <p id="scanMsg" class="note"></p>
+  <label>พร้อมท์ของฉัน (ใช้กับทุกบทบาท)
+    <textarea id="global" rows="6" placeholder="วางพร้อมท์ของคุณที่นี่"></textarea></label>
+  <label>ความสร้างสรรค์ (temperature) <output id="tempOut"></output>
+    <input id="temp" type="range" min="0" max="2" step="0.1"></label>
+  <div class="row end"><button class="btn" data-close>เสร็จ</button></div>
+</dialog>
+
+<dialog id="rolesDlg">
+  <h2>บทบาท</h2>
+  <div id="roleList" class="list"></div>
+  <h3 id="roleFormTitle">เพิ่มบทบาท</h3>
+  <input id="roleName" placeholder="ชื่อบทบาท">
+  <textarea id="roleText" rows="5" placeholder="บอก AI ว่าต้องเป็นใคร ตอบแบบไหน"></textarea>
+  <div class="row end"><button class="btn" data-close>ปิด</button><button id="roleSave" class="btn primary">บันทึก</button></div>
+</dialog>
+
+<dialog id="promptsDlg">
+  <h2>คลังพร้อมท์</h2>
+  <div id="promptList" class="list"></div>
+  <h3>เพิ่มพร้อมท์</h3>
+  <input id="pName" placeholder="ชื่อ">
+  <textarea id="pText" rows="4" placeholder="ข้อความพร้อมท์"></textarea>
+  <div class="row end"><button class="btn" data-close>ปิด</button><button id="pSave" class="btn primary">บันทึก</button></div>
+</dialog>
+
+<dialog id="previewDlg" class="wide">
+  <div class="row end"><button class="btn" data-close>ปิด</button></div>
+  <iframe id="frame" sandbox="allow-scripts allow-modals" title="ตัวอย่าง"></iframe>
+</dialog>
+
+<div id="drop">วางไฟล์ที่นี่</div>
+<div id="toast" role="status"></div>
+<script src="vendor/marked.js"></script>
+<script src="vendor/purify.js"></script>
+<script src="vendor/highlight.js"></script>
+<script src="vendor/fflate.js"></script>
+<script src="roles.js"></script>
+<script src="files.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
