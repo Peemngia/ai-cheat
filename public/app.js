@@ -17,7 +17,10 @@ async function save(c=chat){
   if(!c.messages.length) return;
   if(!chats.includes(c)) chats.unshift(c);
   try{ await db("readwrite",s=>s.put(c)) }
-  catch{ // storage full: keep the text, drop the file contents
+  catch{
+    // ตัดเฉพาะไฟล์ที่อ่านไม่ได้ก่อน แล้วลองบันทึกใหม่
+    for(const m of c.messages) for(const a of m.atts||[]) if(a.blob) await a.blob.slice(0,1).arrayBuffer().catch(()=>a.blob=null);
+    try{ await db("readwrite",s=>s.put(c)); return renderChats() }catch{}
     const slim = {...c,messages:c.messages.map(m=>({...m,atts:m.atts?.map(a=>({...a,blob:null}))}))};
     try{ await db("readwrite",s=>s.put(slim)); toast("พื้นที่เบราว์เซอร์เต็ม ไฟล์แนบจะไม่ถูกเก็บถาวร") }catch{ toast("บันทึกแชตไม่สำเร็จ") }
   }
@@ -118,7 +121,7 @@ function renderChats(){
     el("div",{className:"item"+(c===chat?" on":"")},
       el("button",{className:"pick",textContent:c.title,onclick:()=>{stop();chat=c;pending=[];renderAll();document.body.classList.remove("open")}}),
       el("button",{textContent:"✎",title:"เปลี่ยนชื่อ",onclick:()=>{const t=prompt("ชื่อแชต",c.title)?.trim();if(t){c.title=t.slice(0,60);save(c)}}}),
-      el("button",{textContent:"✕",title:"ลบ",onclick:async()=>{if(!confirm("ลบแชตนี้?"))return;if(c===chat)stop();chats=chats.filter(x=>x!==c);await db("readwrite",s=>s.delete(c.id));c===chat?newChat():renderChats()}}))));
+      el("button",{textContent:"✕",title:"ลบ",onclick:async()=>{if(!confirm("ลบแชตนี้?"))return;if(c===chat)stop();chats=chats.filter(x=>x!==c);await db("readwrite",s=>s.delete(c.id));cloudDelete(c.id);c===chat?newChat():renderChats()}}))));
 }
 function attChip(a,onRemove){
   const chip=el("div",{className:"att"});
@@ -133,7 +136,11 @@ function addFiles(list){
   for(const f of list){
     if(f.size>MAX_FILE){ toast(f.name+" ใหญ่เกิน 2GB (เพดานของ Gemini)"); continue }
     // url is kept off the stored object
-    pending.push({name:f.name,size:f.size,blob:f});
+    const att={name:f.name,size:f.size,blob:f};
+    pending.push(att);
+    // คัดลอกไฟล์เข้าหน่วยความจำ เพื่อให้ยังอ่านได้แม้ไฟล์ต้นฉบับถูกแก้ ย้าย หรือลบ
+    if(f.size<=100*MB) f.arrayBuffer().then(b=>att.blob=new File([b],f.name,{type:f.type}))
+      .catch(()=>toast("อ่านไฟล์ "+f.name+" ไม่ได้ ลองคัดลอกไฟล์ไว้ในเครื่องแล้วแนบใหม่"));
   }
   renderPending();
 }
@@ -173,7 +180,15 @@ async function history(ctx){
   // newest first, so recent files get the inline budget
   for(let i=ctx.msgs.length-1;i>=0;i--){
     const m=ctx.msgs[i], parts=[];
-    for(const a of m.atts||[]) parts.push(...await fileParts(a,ctx));
+    for(const a of m.atts||[]){
+      try{ parts.push(...await fileParts(a,ctx)) }
+      catch(e){
+        if(e.name!=="NotReadableError" && e.name!=="NotFoundError") throw e;
+        // ไฟล์ในข้อความล่าสุดต้องแจ้งผู้ใช้ ส่วนไฟล์เก่าข้ามไปเพื่อให้แชตต่อได้
+        if(i===ctx.msgs.length-1) throw new Error("อ่านไฟล์ "+a.name+" ไม่ได้ กด \"แก้แล้วส่งใหม่\" เอาไฟล์ออกแล้วแนบใหม่");
+        a.blob=null; parts.push({text:`[ไฟล์ ${a.name} อ่านไม่ได้แล้ว]`});
+      }
+    }
     if(m.text) parts.push({text:m.text});
     if(parts.length) out.unshift({role:m.role==="user"?"user":"model",parts});
   }
@@ -197,7 +212,8 @@ async function generate(){
       web:$("web").ariaPressed==="true",code:$("code").ariaPressed==="true"},ctl.signal);
     status("กำลังคิด...");
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buf="", painted=0, finish="";
+    let buf="", finish="";
+    const typing=typer(node); following=true;
     const take=line=>{
       if(!line.startsWith("data:")) return;
       const j=JSON.parse(line.slice(5));
@@ -220,12 +236,10 @@ async function generate(){
       buf+=value||"";
       const lines=buf.split(/\r?\n/); buf=done?"":lines.pop();
       lines.forEach(take);
-      if(reply.text && (done || Date.now()-painted>80)){
-        const s=$("scroll"), stick=s.scrollHeight-s.scrollTop-s.clientHeight<120;
-        md(node,reply.text); painted=Date.now(); if(stick) s.scrollTop=s.scrollHeight;
-      }
+      if(reply.text) typing.push(reply.text);
       if(done) break;
     }
+    await typing.finish();
     if(!finish) reply.error="การเชื่อมต่อถูกตัดก่อนตอบจบ (เกิน 300 วินาที?) พิมพ์ว่า \"ต่อ\"";
     else if(finish!=="STOP") reply.error = finish==="MAX_TOKENS" ? "คำตอบยาวเกินเพดาน พิมพ์ว่า \"ต่อ\" เพื่อให้เขียนต่อ" : "หยุดตอบเพราะ: "+finish;
   }catch(e){
@@ -234,7 +248,7 @@ async function generate(){
   reply.time = {first:Math.round(first), total:Math.round(performance.now()-started)};
   refresh().catch(()=>{});
   if(aborter===ctl){ aborter=null; $("send").textContent="↑" }
-  if(chat===c) render();
+  if(chat===c){ const top=$("scroll").scrollTop; render(); if(!following) $("scroll").scrollTop=top }
   if(c===chat || chats.includes(c)) await save(c);
 }
 function send(){
@@ -323,13 +337,16 @@ $("adminBtn").onclick=()=>openAdmin("home");
 $("ping").onclick=()=>ping(true);
 
 async function start(){
+  if(document.readyState==="loading") await new Promise(ok=>addEventListener("DOMContentLoaded",ok));
   await refresh();
   // roles, prompts and settings are kept per account
   customRoles=store.get("roles:"+me.name,[]); customPrompts=store.get("prompts:"+me.name,[]);
   $("global").value=store.get("global:"+me.name,"");
-  try{ chats=(await db("readonly",s=>s.getAll())).reverse() }catch{}
+  try{ chats=(await db("readonly",s=>s.getAll())).sort((a,b)=>(b.updated||0)-(a.updated||0)) }catch{}
   chat={id:crypto.randomUUID(),title:"แชตใหม่",role:"b0",messages:[]};
   document.body.classList.remove("locked");
+  $("input").value=store.get("draft:"+me.name,"");
+  cloudPull().catch(e=>toast("ดึงแชตจากเซิร์ฟเวอร์ไม่ได้: "+e.message));
   renderPrompts(); renderAll(); ping(); setInterval(()=>document.hidden||ping(),20000);
 }
 (async()=>{

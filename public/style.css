@@ -114,3 +114,8 @@ body.locked>:is(#side,main,#shade){display:none}
 .file .ext{display:grid;place-items:center;width:42px;height:34px;border-radius:8px;background:var(--line);font-size:11px;text-transform:uppercase}
 #previewName{overflow-wrap:anywhere}
 .keyrow{margin-top:8px}.keystatus{overflow-wrap:anywhere}
+
+.msg{content-visibility:auto;contain-intrinsic-size:auto 160px}
+.msg:last-child{content-visibility:visible}
+.tobottom{align-self:center;margin:-44px 0 8px;width:36px;height:36px;border-radius:50%;z-index:2;cursor:pointer}
+.tobottom[hidden]{display:none}

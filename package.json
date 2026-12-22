@@ -1,1 +1,1 @@
-{ "name": "nova-chat", "private": true, "type": "module" }
+{ "name": "nova-chat", "private": true, "type": "module", "dependencies": { "@vercel/blob": "^3.0.1" } }
