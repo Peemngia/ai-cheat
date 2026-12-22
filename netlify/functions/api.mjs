@@ -1,0 +1,296 @@
+import { getStore } from "@netlify/blobs";
+import crypto from "node:crypto";
+import { promisify } from "node:util";
+
+const scrypt = promisify(crypto.scrypt);
+const G = "https://generativelanguage.googleapis.com";
+const DAY = 864e5, SESSION_DAYS = 7;
+const DEFAULTS = { openRegister: true, maintenance: false, announcement: "", systemPrompt: "", allowed: [], defaultModel: "", dailyLimit: 50, dailyUploadMB: 500, tools: true };
+
+class Fail extends Error { constructor(status, msg) { super(msg); this.status = status } }
+const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
+const sha = s => crypto.createHash("sha256").update(s).digest("hex");
+const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); // Thai time
+const pub = u => ({ name: u.name, role: u.role, banned: u.banned, limit: u.limit, created: u.created, lastSeen: u.lastSeen });
+
+async function hashPw(pw, salt = crypto.randomBytes(16).toString("hex")) {
+  return { salt, hash: (await scrypt(pw, salt, 64)).toString("hex") };
+}
+async function checkPw(user, pw) {
+  const { hash } = await hashPw(pw, user?.salt || "0".repeat(32));
+  return !!user && crypto.timingSafeEqual(Buffer.from(hash, "hex"), Buffer.from(user.hash, "hex"));
+}
+function validCreds(name, pw) {
+  name = String(name || "").trim().toLowerCase();
+  if (!/^[a-z0-9_.-]{3,24}$/.test(name)) throw new Fail(400, "ชื่อผู้ใช้ต้องเป็น a-z 0-9 _ . - ยาว 3-24 ตัว");
+  if (typeof pw !== "string" || pw.length < 8 || pw.length > 100) throw new Fail(400, "รหัสผ่านต้องยาว 8-100 ตัว");
+  return name;
+}
+
+export function createHandler(openStore, env = process.env) {
+  return async function handler(req, context = {}) {
+    const store = openStore();
+    const get = k => store.get(k, { type: "json" });
+    const put = (k, v) => store.setJSON(k, v);
+    // read-modify-write that survives concurrent requests
+    async function update(k, fn) {
+      for (let i = 0; i < 8; i++) {
+        const cur = await store.getWithMetadata(k, { type: "json" });
+        const next = fn(cur ? cur.data : null);
+        const res = await store.setJSON(k, next, cur ? { onlyIfMatch: cur.etag } : { onlyIfNew: true });
+        if (res?.modified !== false) return next;
+      }
+      throw new Fail(503, "ระบบไม่ว่าง ลองใหม่");
+    }
+    const list = async prefix => (await Promise.all((await store.list({ prefix })).blobs.map(b => get(b.key)))).filter(Boolean);
+    const settings = async () => ({ ...DEFAULTS, ...(await get("settings")) });
+    const apiKey = async () => env.GEMINI_API_KEY || (await get("secret/gemini"))?.key || "";
+    const log = (who, what) => put(`log/${Date.now()}-${crypto.randomBytes(3).toString("hex")}`, { at: Date.now(), who, what });
+
+    const url = new URL(req.url);
+    const path = url.pathname.replace(/^\/api\//, "");
+    const secure = url.protocol === "https:" ? "; Secure" : "";
+    const cookie = (v, age) => ({ "set-cookie": `sid=${v}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure}` });
+    const sid = (req.headers.get("cookie") || "").match(/(?:^|;\s*)sid=([a-f0-9]{64})/)?.[1];
+
+    async function session() {
+      if (!sid) throw new Fail(401, "กรุณาเข้าสู่ระบบ");
+      const s = await get("session/" + sha(sid));
+      const u = s && s.exp > Date.now() ? await get("user/" + s.name) : null;
+      if (!u || u.ver !== s.ver) throw new Fail(401, "เซสชันหมดอายุ เข้าสู่ระบบใหม่");
+      if (u.banned) throw new Fail(403, "บัญชีนี้ถูกระงับ");
+      return u;
+    }
+    async function login(u) {
+      const token = crypto.randomBytes(32).toString("hex");
+      await put("session/" + sha(token), { name: u.name, ver: u.ver, exp: Date.now() + SESSION_DAYS * DAY });
+      return json({ user: pub(u) }, 200, cookie(token, SESSION_DAYS * 86400));
+    }
+    async function google(p, init = {}) {
+      const key = await apiKey();
+      if (!key) throw new Fail(503, "แอดมินยังไม่ได้ตั้งค่า API key");
+      const res = await fetch(G + p, { ...init, headers: { ...init.headers, "x-goog-api-key": key } });
+      if (!res.ok) {
+        let m = res.statusText;
+        try { m = (await res.json()).error.message } catch {}
+        // 502 so a Google auth error is never mistaken for "your login expired"
+        throw new Fail(res.status === 429 ? 429 : 502, `Gemini ${res.status}: ${m}`);
+      }
+      return res;
+    }
+
+    try {
+      if (req.method !== "GET") {
+        const origin = req.headers.get("origin");
+        if (origin && origin !== url.origin) throw new Fail(403, "ต้นทางไม่ถูกต้อง");
+      }
+      const body = req.method === "GET" ? {} : await req.json().catch(() => ({}));
+      const route = req.method + " " + path;
+
+      if (route === "GET ping") {
+        const started = Date.now();
+        let gemini = null;
+        if (url.searchParams.has("deep")) {
+          await session();
+          await google("/v1beta/models?pageSize=1");
+          gemini = Date.now() - started;
+        }
+        return json({ ok: true, gemini });
+      }
+      if (route === "GET status") {
+        const cfg = await settings();
+        return json({ needSetup: !(await get("admin-claimed")), openRegister: cfg.openRegister });
+      }
+      if (route === "POST register") {
+        const name = validCreds(body.name, body.password);
+        const first = !(await get("admin-claimed"));
+        if (first) {
+          if (!env.SETUP_CODE) throw new Fail(503, "ตั้งตัวแปร SETUP_CODE ใน Netlify แล้ว Deploy ใหม่ก่อน");
+          if (sha(String(body.code || "")) !== sha(env.SETUP_CODE)) throw new Fail(403, "รหัสตั้งค่าแอดมินไม่ถูกต้อง");
+        } else {
+          if (!(await settings()).openRegister) throw new Fail(403, "ปิดรับสมัครอยู่");
+          const ip = sha(context.ip || "unknown").slice(0, 16);
+          const n = await update(`ipreg/${today()}/${ip}`, v => (v || 0) + 1);
+          if (n > 5) throw new Fail(429, "สมัครบ่อยเกินไป ลองพรุ่งนี้");
+        }
+        const u = { name, ...(await hashPw(body.password)), role: first ? "admin" : "user", banned: false, limit: null, ver: Date.now(), created: Date.now(), lastSeen: Date.now() };
+        const res = await store.setJSON("user/" + name, u, { onlyIfNew: true });
+        if (res?.modified === false) throw new Fail(409, "ชื่อนี้มีคนใช้แล้ว");
+        if (first) await put("admin-claimed", true);
+        await log(name, "สมัครสมาชิก" + (first ? " (แอดมินคนแรก)" : ""));
+        return login(u);
+      }
+      if (route === "POST login") {
+        const name = String(body.name || "").trim().toLowerCase().slice(0, 24);
+        const fk = "fail/" + sha(name + "|" + (context.ip || ""));
+        const f = await get(fk);
+        if (f && f.n >= 5 && Date.now() - f.at < 15 * 60e3) throw new Fail(429, "ใส่ผิดหลายครั้ง รอ 15 นาที");
+        const u = /^[a-z0-9_.-]{3,24}$/.test(name) ? await get("user/" + name) : null;
+        if (!(await checkPw(u, String(body.password || "").slice(0, 100)))) {
+          await update(fk, v => ({ n: v && Date.now() - v.at < 15 * 60e3 ? v.n + 1 : 1, at: Date.now() }));
+          throw new Fail(401, "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
+        }
+        if (u.banned) throw new Fail(403, "บัญชีนี้ถูกระงับ");
+        await store.delete(fk);
+        u.lastSeen = Date.now(); await put("user/" + name, u);
+        await log(name, "เข้าสู่ระบบ");
+        return login(u);
+      }
+      if (route === "POST logout") {
+        if (sid) await store.delete("session/" + sha(sid));
+        return json({ ok: true }, 200, cookie("", 0));
+      }
+
+      /* ----- logged-in users ----- */
+      const me = await session();
+      const cfg = await settings();
+      const isAdmin = me.role === "admin";
+      const usageKey = `usage/${today()}/${me.name}`;
+      const limit = me.limit ?? cfg.dailyLimit;
+      const allowedModel = id => /^[\w.-]+$/.test(id) && (isAdmin || !cfg.allowed.length || cfg.allowed.includes(id));
+      const open = () => { if (cfg.maintenance && !isAdmin) throw new Fail(503, "ระบบปิดปรับปรุงชั่วคราว") };
+
+      if (route === "GET me") {
+        const usage = (await get(usageKey)) || { requests: 0, tokens: 0 };
+        let models = (await get("models")) || [];
+        if (!isAdmin && cfg.allowed.length) models = models.filter(m => cfg.allowed.includes(m.id));
+        return json({ user: pub(me), usage, limit: isAdmin ? null : limit, models, defaultModel: cfg.defaultModel, announcement: cfg.announcement, maintenance: cfg.maintenance, tools: cfg.tools });
+      }
+      if (route === "POST password") {
+        if (!(await checkPw(me, String(body.old || "")))) throw new Fail(403, "รหัสผ่านเดิมไม่ถูกต้อง");
+        validCreds(me.name, body.password);
+        const u = { ...me, ...(await hashPw(body.password)), ver: me.ver + 1 };
+        await put("user/" + me.name, u);
+        return login(u); // other devices are signed out
+      }
+      if (route === "POST chat") {
+        open();
+        const { model, contents } = body;
+        if (!allowedModel(String(model))) throw new Fail(403, "ไม่ได้รับอนุญาตให้ใช้โมเดลนี้");
+        if (!Array.isArray(contents) || !contents.length) throw new Fail(400, "ไม่มีข้อความ");
+        await update(usageKey, v => {
+          if (!isAdmin && (v?.requests || 0) >= limit) throw new Fail(429, `ใช้ครบ ${limit} ข้อความของวันนี้แล้ว`);
+          return { name: me.name, requests: (v?.requests || 0) + 1, tokens: v?.tokens || 0 };
+        });
+        const system = [cfg.systemPrompt, String(body.system || "").slice(0, 100000)].filter(Boolean).join("\n\n");
+        const tools = [];
+        if (cfg.tools || isAdmin) { if (body.web) tools.push({ google_search: {} }); if (body.code) tools.push({ code_execution: {} }) }
+        const temperature = Math.min(2, Math.max(0, Number(body.temperature ?? 1) || 0));
+        const res = await google(`/v1beta/models/${model}:streamGenerateContent?alt=sse`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ contents, generationConfig: { temperature }, ...(system && { system_instruction: { parts: [{ text: system }] } }), ...(tools.length && { tools }) }),
+        });
+        let tail = "", tokens = 0;
+        const dec = new TextDecoder();
+        const counter = new TransformStream({
+          transform(chunk, ctl) {
+            ctl.enqueue(chunk);
+            tail = (tail + dec.decode(chunk, { stream: true })).slice(-4000);
+            const all = [...tail.matchAll(/"totalTokenCount":\s*(\d+)/g)];
+            if (all.length) tokens = +all.at(-1)[1];
+          },
+          async flush() { if (tokens) await update(usageKey, v => ({ ...v, tokens: (v?.tokens || 0) + tokens })).catch(() => {}) },
+        });
+        return new Response(res.body.pipeThrough(counter), { headers: { "content-type": "text/event-stream", "cache-control": "no-store" } });
+      }
+      if (route === "POST upload-start") {
+        open();
+        const size = Number(body.size), mime = String(body.mime || "");
+        if (!(size > 0 && size <= 2048 * 1048576) || !/^[\w.+-]+\/[\w.+-]+$/.test(mime)) throw new Fail(400, "ไฟล์ไม่ถูกต้องหรือใหญ่เกิน 2GB");
+        await update(`upload/${today()}/${me.name}`, v => {
+          if (!isAdmin && (v || 0) + size > cfg.dailyUploadMB * 1048576) throw new Fail(429, `เกินโควตาอัปโหลด ${cfg.dailyUploadMB} MB ต่อวัน`);
+          return (v || 0) + size;
+        });
+        const res = await google("/upload/v1beta/files", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: url.origin, "X-Goog-Upload-Protocol": "resumable", "X-Goog-Upload-Command": "start", "X-Goog-Upload-Header-Content-Length": String(size), "X-Goog-Upload-Header-Content-Type": mime },
+          body: JSON.stringify({ file: { display_name: String(body.name || "file").slice(0, 200) } }),
+        });
+        const uploadUrl = res.headers.get("x-goog-upload-url");
+        if (!uploadUrl || uploadUrl.includes(await apiKey())) throw new Fail(502, "เริ่มอัปโหลดไม่ได้");
+        return json({ url: uploadUrl });
+      }
+      if (route === "GET file") {
+        const name = url.searchParams.get("name") || "";
+        if (!/^files\/[\w-]+$/.test(name)) throw new Fail(400, "ชื่อไฟล์ไม่ถูกต้อง");
+        return json(await (await google("/v1beta/" + name)).json());
+      }
+
+      /* ----- admin only ----- */
+      if (!path.startsWith("admin/")) throw new Fail(404, "ไม่พบ");
+      if (!isAdmin) throw new Fail(403, "เฉพาะแอดมิน");
+
+      if (route === "GET admin/overview") {
+        const users = await list("user/"), usage = await list(`usage/${today()}/`);
+        const days = [];
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date(Date.now() + 7 * 3600e3 - i * DAY).toISOString().slice(0, 10);
+          const rows = d === today() ? usage : await list(`usage/${d}/`);
+          days.push({ day: d, requests: rows.reduce((a, r) => a + r.requests, 0), tokens: rows.reduce((a, r) => a + r.tokens, 0) });
+        }
+        const logKeys = (await store.list({ prefix: "log/" })).blobs.map(b => b.key).sort().reverse().slice(0, 50);
+        const key = await apiKey();
+        return json({
+          users: users.map(u => ({ ...pub(u), today: usage.find(r => r.name === u.name) || { requests: 0, tokens: 0 } })),
+          days, logs: (await Promise.all(logKeys.map(get))).filter(Boolean), settings: cfg,
+          models: (await get("models")) || [], key: key ? "••••" + key.slice(-4) : "", keyFromEnv: !!env.GEMINI_API_KEY,
+        });
+      }
+      if (route === "POST admin/scan") {
+        const newKey = String(body.key || "").trim();
+        if (newKey && !env.GEMINI_API_KEY) await put("secret/gemini", { key: newKey });
+        let found = [], token = "";
+        do {
+          const j = await (await google(`/v1beta/models?pageSize=1000&pageToken=${encodeURIComponent(token)}`)).json();
+          found.push(...(j.models || [])); token = j.nextPageToken || "";
+        } while (token);
+        const models = found
+          .filter(m => m.supportedGenerationMethods?.includes("generateContent"))
+          .map(m => ({ id: m.name.replace("models/", ""), name: m.displayName || m.name }))
+          .filter(m => !/tts|transcribe|live|embed|lyria|veo|imagen|robotics|translate|computer-use|decision|audio|aqa/i.test(m.id))
+          .sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
+        await put("models", models);
+        await log(me.name, `สแกนโมเดล พบ ${models.length}`);
+        return json({ models });
+      }
+      if (route === "POST admin/settings") {
+        const s = { ...cfg };
+        for (const [k, d] of Object.entries(DEFAULTS)) {
+          if (!(k in body)) continue;
+          if (Array.isArray(d)) s[k] = (Array.isArray(body[k]) ? body[k] : []).map(String);
+          else if (typeof d === "number") s[k] = Math.max(0, Math.floor(Number(body[k]) || 0));
+          else if (typeof d === "boolean") s[k] = !!body[k];
+          else s[k] = String(body[k]).slice(0, 20000);
+        }
+        await put("settings", s);
+        await log(me.name, "แก้การตั้งค่าระบบ");
+        return json({ settings: s });
+      }
+      if (route === "POST admin/user") {
+        const name = String(body.name || "");
+        const u = /^[a-z0-9_.-]{3,24}$/.test(name) ? await get("user/" + name) : null;
+        if (!u) throw new Fail(404, "ไม่พบผู้ใช้");
+        const self = name === me.name;
+        if (self && ["delete", "ban", "role"].includes(body.action)) throw new Fail(400, "ทำกับบัญชีตัวเองไม่ได้");
+        if (body.action === "delete") await store.delete("user/" + name);
+        else {
+          if (body.action === "ban") { u.banned = !u.banned; u.ver++ }
+          else if (body.action === "role") u.role = u.role === "admin" ? "user" : "admin";
+          else if (body.action === "limit") u.limit = body.value === "" || body.value == null ? null : Math.max(0, Math.floor(Number(body.value) || 0));
+          else if (body.action === "password") { validCreds(name, body.value); Object.assign(u, await hashPw(body.value)); u.ver++ }
+          else throw new Fail(400, "คำสั่งไม่ถูกต้อง");
+          await put("user/" + name, u);
+        }
+        await log(me.name, `${body.action} → ${name}`);
+        return json({ ok: true });
+      }
+      throw new Fail(404, "ไม่พบ");
+    } catch (e) {
+      if (!(e instanceof Fail)) console.error(e);
+      return json({ error: e instanceof Fail ? e.message : "เซิร์ฟเวอร์ผิดพลาด" }, e.status || 500);
+    }
+  };
+}
+
+export default createHandler(() => getStore({ name: "nova", consistency: "strong" }));
+export const config = { path: "/api/*" };

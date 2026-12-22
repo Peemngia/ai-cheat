@@ -1,0 +1,58 @@
+let adminData, adminTab = "home";
+async function openAdmin(tab){
+  adminTab=tab; $("adminDlg").showModal(); $("adminBody").textContent="กำลังโหลด...";
+  await loadAdmin();
+}
+async function loadAdmin(){
+  try{ adminData=await (await api("admin/overview")).json(); renderAdmin() }catch(e){ $("adminBody").textContent=e.message }
+}
+async function adminCall(path,body,msg){
+  try{ await api(path,body); toast(msg||"บันทึกแล้ว"); await loadAdmin(); await refresh() }catch(e){ toast(e.message) }
+}
+function table(head,rows){
+  return el("div",{className:"tablewrap"},el("table",{},el("tr",{},...head.map(h=>el("th",{textContent:h}))),...rows.map(r=>el("tr",{},...r.map(c=>el("td",{},c))))));
+}
+const btn=(textContent,onclick,className="")=>el("button",{textContent,onclick,className});
+function renderAdmin(){
+  const d=adminData, box=$("adminBody"), s=d.settings;
+  document.querySelectorAll("[data-tab]").forEach(b=>b.ariaPressed=String(b.dataset.tab===adminTab));
+  if(adminTab==="home"){
+    const t=d.days.at(-1), card=(a,b)=>el("div",{},el("small",{textContent:a}),el("b",{textContent:b}));
+    box.replaceChildren(el("div",{className:"cards"},card("ผู้ใช้ทั้งหมด",d.users.length),card("ข้อความวันนี้",t.requests),card("โทเคนวันนี้",t.tokens.toLocaleString()),card("โมเดล",d.models.length)),
+      el("h3",{textContent:"7 วันล่าสุด"}),table(["วันที่","ข้อความ","โทเคน"],d.days.map(x=>[x.day,x.requests,x.tokens.toLocaleString()])));
+  }
+  if(adminTab==="users"){
+    const act=(u,action,value)=>adminCall("admin/user",{name:u.name,action,value});
+    box.replaceChildren(table(["ชื่อ","สิทธิ์","สถานะ","วันนี้","โควตา/วัน","เข้าล่าสุด","จัดการ"],d.users.map(u=>[
+      u.name,u.role,u.banned?"ระงับ":"ปกติ",u.today.requests,u.role==="admin"?"ไม่จำกัด":u.limit??`${s.dailyLimit} (ค่ากลาง)`,new Date(u.lastSeen).toLocaleString("th-TH"),
+      el("span",{},
+        btn("โควตา",()=>{const v=prompt("ข้อความต่อวัน (เว้นว่าง = ค่ากลาง)",u.limit??"");if(v!==null)act(u,"limit",v)}),
+        btn("รีเซ็ตรหัส",()=>{const v=prompt("รหัสใหม่ของ "+u.name+" (8 ตัวขึ้นไป)");if(v)act(u,"password",v)}),
+        ...(u.name===me.name?[]:[
+          btn(u.banned?"ปลดระงับ":"ระงับ",()=>act(u,"ban")),
+          btn(u.role==="admin"?"ถอดแอดมิน":"ตั้งแอดมิน",()=>confirm("เปลี่ยนสิทธิ์ "+u.name+"?")&&act(u,"role")),
+          btn("ลบ",()=>confirm("ลบบัญชี "+u.name+"?")&&act(u,"delete"))]))])));
+  }
+  if(adminTab==="models"){
+    const key=el("input",{type:"password",autocomplete:"off",placeholder:d.key?`ใช้อยู่ ${d.key} (เว้นว่างเพื่อใช้ key เดิม)`:"วาง Gemini API key",disabled:d.keyFromEnv});
+    const checks=d.models.map(m=>el("label",{className:"modelpick"},el("input",{type:"checkbox",value:m.id,checked:s.allowed.includes(m.id)}),`${m.name} (${m.id})`));
+    const def=el("select",{},new Option("อัตโนมัติ",""),...d.models.map(m=>new Option(m.id,m.id)));
+    def.value=s.defaultModel;
+    box.replaceChildren(el("p",{textContent:d.keyFromEnv?"ใช้ key จากตัวแปร GEMINI_API_KEY ใน Netlify":"key เก็บไว้ที่เซิร์ฟเวอร์ ผู้ใช้มองไม่เห็น"}),key,
+      btn("สแกนโมเดล",()=>adminCall("admin/scan",{key:key.value},"สแกนเสร็จแล้ว"),"btn primary"),
+      el("h3",{textContent:"โมเดลเริ่มต้น"}),def,
+      el("h3",{textContent:"โมเดลที่ผู้ใช้เลือกได้ (ไม่ติ๊กเลย = ทุกโมเดล)"}),...checks,
+      btn("บันทึก",()=>adminCall("admin/settings",{defaultModel:def.value,allowed:checks.map(c=>c.firstChild).filter(c=>c.checked).map(c=>c.value)}),"btn primary"));
+  }
+  if(adminTab==="system"){
+    const check=(label,v)=>{const i=el("input",{type:"checkbox",checked:v});return [i,el("label",{className:"modelpick"},i,label)]};
+    const [reg,regL]=check("เปิดรับสมัครสมาชิก",s.openRegister), [mt,mtL]=check("โหมดปิดปรับปรุง (ใช้ได้เฉพาะแอดมิน)",s.maintenance), [tl,tlL]=check("ให้ผู้ใช้ค้นเว็บและรันโค้ดได้",s.tools);
+    const lim=el("input",{type:"number",min:0,value:s.dailyLimit}), up=el("input",{type:"number",min:0,value:s.dailyUploadMB});
+    const ann=el("input",{value:s.announcement}), sys=el("textarea",{rows:5,value:s.systemPrompt});
+    box.replaceChildren(regL,mtL,tlL,el("label",{},"ข้อความต่อคนต่อวัน",lim),el("label",{},"อัปโหลดไฟล์ใหญ่ต่อคนต่อวัน (MB)",up),
+      el("label",{},"ประกาศถึงผู้ใช้",ann),el("label",{},"พร้อมท์ระบบ (บังคับใช้กับทุกคน)",sys),
+      btn("บันทึก",()=>adminCall("admin/settings",{openRegister:reg.checked,maintenance:mt.checked,tools:tl.checked,dailyLimit:lim.value,dailyUploadMB:up.value,announcement:ann.value,systemPrompt:sys.value}),"btn primary"));
+  }
+  if(adminTab==="logs") box.replaceChildren(table(["เวลา","ผู้ใช้","เหตุการณ์"],d.logs.map(l=>[new Date(l.at).toLocaleString("th-TH"),l.who,l.what])));
+}
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{adminTab=b.dataset.tab;if(adminData)renderAdmin()});

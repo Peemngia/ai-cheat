@@ -1,0 +1,335 @@
+const $ = id => document.getElementById(id);
+const store = {
+  get(k,d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d }catch{ return d } },
+  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)) }catch{} },
+};
+let me = null, models = [], info = {};
+let customRoles = [], customPrompts = [];
+let chats = [], chat, pending = [], aborter = null, editingRole = null;
+
+/* ---------- storage ---------- */
+let dbp;
+function db(mode,fn){
+  dbp ||= new Promise((ok,no)=>{const r=indexedDB.open("nova-"+me.name,1);r.onupgradeneeded=()=>r.result.createObjectStore("chats",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+  return dbp.then(d=>new Promise((ok,no)=>{const t=d.transaction("chats",mode),req=fn(t.objectStore("chats"));t.oncomplete=()=>ok(req.result);t.onerror=t.onabort=()=>no(t.error)}));
+}
+async function save(c=chat){
+  if(!c.messages.length) return;
+  if(!chats.includes(c)) chats.unshift(c);
+  try{ await db("readwrite",s=>s.put(c)) }
+  catch{ // storage full: keep the text, drop the file contents
+    const slim = {...c,messages:c.messages.map(m=>({...m,atts:m.atts?.map(a=>({...a,blob:null}))}))};
+    try{ await db("readwrite",s=>s.put(slim)); toast("พื้นที่เบราว์เซอร์เต็ม ไฟล์แนบจะไม่ถูกเก็บถาวร") }catch{ toast("บันทึกแชตไม่สำเร็จ") }
+  }
+  renderChats();
+}
+
+/* ---------- UI helpers ---------- */
+let toastT;
+function toast(s){ $("toast").textContent=s; $("toast").classList.add("on"); clearTimeout(toastT); toastT=setTimeout(()=>$("toast").classList.remove("on"),4000) }
+function el(tag,props={},...kids){ const e=Object.assign(document.createElement(tag),props); e.append(...kids); return e }
+function download(name,text){ const a=el("a",{href:URL.createObjectURL(new Blob([text])),download:name}); a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000) }
+function md(node,text){
+  node.innerHTML = DOMPurify.sanitize(marked.parse(text,{breaks:true}),{FORBID_TAGS:["style","form","input","button"],FORBID_ATTR:["style","id","name"]});
+  node.querySelectorAll("a").forEach(a=>{a.target="_blank";a.rel="noopener noreferrer"});
+}
+function decorate(node){
+  node.querySelectorAll("pre>code").forEach(code=>{
+    const info = (code.className.match(/language-(\S+)/)||[])[1]||"";
+    const [lang,...rest] = info.split(":"), fname = safePath(rest.join(":"));
+    const raw = code.textContent; code.className = lang ? "language-"+lang : ""; hljs.highlightElement(code);
+    const bar = el("div",{className:"codebar"},el("span",{textContent:fname||lang||"code"}));
+    const btn=(t,fn)=>bar.append(el("button",{textContent:t,onclick:fn}));
+    if(!fname){
+      const f={name:"code."+(EXT_OF[lang]||lang||"txt"),content:raw};
+      if(/^(html|svg|markdown|md|csv|json)$/i.test(lang)) btn("▶ ดูตัวอย่าง",()=>showPreview(f,[f]));
+      btn("ดาวน์โหลด",()=>downloadFile(f));
+    }
+    btn("คัดลอก",()=>navigator.clipboard.writeText(raw).then(()=>toast("คัดลอกแล้ว")));
+    code.parentElement.before(bar);
+  });
+}
+function preview(html){
+  const f=$("frame"); f.onload=()=>{ f.onload=null; f.contentWindow.postMessage(html,"*") };
+  f.src="preview.html?"+Date.now(); $("previewDlg").showModal();
+}
+
+/* ---------- roles & prompts ---------- */
+const allRoles = () => [...ROLES,...customRoles];
+function renderRoles(){
+  $("role").replaceChildren(...allRoles().map(r=>new Option(`${r.icon} ${r.name}`,r.id)));
+  $("role").value = allRoles().some(r=>r.id===chat.role) ? chat.role : "b0";
+  $("roleList").replaceChildren(...allRoles().map(r=>{
+    const row=el("div",{className:"item"},el("button",{className:"pick",textContent:`${r.icon} ${r.name}`,onclick:()=>{chat.role=r.id;renderRoles();render();save();$("rolesDlg").close()}}));
+    if(r.id[0]==="c") row.append(
+      el("button",{textContent:"แก้",onclick:()=>{editingRole=r;$("roleName").value=r.name;$("roleText").value=r.text;$("roleFormTitle").textContent="แก้บทบาท"}}),
+      el("button",{textContent:"ลบ",onclick:()=>{if(!confirm("ลบบทบาทนี้?"))return;customRoles=customRoles.filter(x=>x!==r);store.set("roles:"+me.name,customRoles);renderRoles()}}));
+    return row;
+  }));
+}
+function renderPrompts(){
+  $("promptList").replaceChildren(...[...PROMPTS,...customPrompts].map(p=>{
+    const row=el("div",{className:"item"},el("button",{className:"pick",textContent:p.name,title:p.text,onclick:()=>{$("input").value+=p.text;$("promptsDlg").close();$("input").focus();grow()}}));
+    if(p.id[0]==="c") row.append(el("button",{textContent:"ลบ",onclick:()=>{if(!confirm("ลบพร้อมท์นี้?"))return;customPrompts=customPrompts.filter(x=>x!==p);store.set("prompts:"+me.name,customPrompts);renderPrompts()}}));
+    return row;
+  }));
+}
+
+/* ---------- models ---------- */
+function renderModels(){
+  if(!models.length) return $("model").replaceChildren(new Option(me?.role==="admin"?"สแกนโมเดลในแผงแอดมิน":"รอแอดมินเพิ่มโมเดล",""));
+  $("model").replaceChildren(...models.map(m=>new Option(`${m.name} (${m.id})`,m.id)));
+  const best=[store.get("model",""),info.defaultModel,"gemini-helium"].find(id=>models.some(m=>m.id===id));
+  $("model").value = best || models[0].id;
+}
+async function refresh(){
+  info = await (await api("me")).json();
+  me = info.user; models = info.models;
+  $("who").textContent = `${me.name} · วันนี้ ${info.usage.requests}${info.limit==null?"":"/"+info.limit} ข้อความ`;
+  $("adminBtn").hidden = me.role!=="admin";
+  const note = [info.maintenance&&"🛠 ระบบอยู่ในโหมดปิดปรับปรุง",info.announcement].filter(Boolean).join(" · ");
+  $("banner").textContent = note; $("banner").hidden = !note;
+  for(const id of ["web","code"]){ $(id).hidden = !info.tools && me.role!=="admin"; if($(id).hidden) $(id).ariaPressed="false" }
+  renderModels();
+}
+
+/* ---------- ping ---------- */
+async function ping(deep){
+  const t=performance.now(), box=$("ping"), label=box.querySelector("span");
+  try{
+    const j=await (await api(deep?"ping?deep=1":"ping")).json();
+    const ms=Math.round(performance.now()-t);
+    box.dataset.level = ms<300?"good":ms<900?"mid":"bad"; label.textContent=ms+" ms";
+    box.title=`ปิงถึงเซิร์ฟเวอร์ ${ms} ms (กดเพื่อวัด Gemini)`;
+    if(deep) toast(`เซิร์ฟเวอร์ไป-กลับ ${ms} ms · เซิร์ฟเวอร์ถึง Gemini ${j.gemini} ms`);
+  }catch(e){ box.dataset.level="bad"; label.textContent="ออฟไลน์"; if(deep) toast(e.message) }
+}
+
+/* ---------- chats ---------- */
+function newChat(){ stop(); chat={id:crypto.randomUUID(),title:"แชตใหม่",role:$("role").value||"b0",messages:[]}; pending=[]; renderAll() }
+function renderChats(){
+  const q=$("search").value.toLowerCase();
+  $("chats").replaceChildren(...chats.filter(c=>c.title.toLowerCase().includes(q)).map(c=>
+    el("div",{className:"item"+(c===chat?" on":"")},
+      el("button",{className:"pick",textContent:c.title,onclick:()=>{stop();chat=c;pending=[];renderAll();document.body.classList.remove("open")}}),
+      el("button",{textContent:"✎",title:"เปลี่ยนชื่อ",onclick:()=>{const t=prompt("ชื่อแชต",c.title)?.trim();if(t){c.title=t.slice(0,60);save(c)}}}),
+      el("button",{textContent:"✕",title:"ลบ",onclick:async()=>{if(!confirm("ลบแชตนี้?"))return;if(c===chat)stop();chats=chats.filter(x=>x!==c);await db("readwrite",s=>s.delete(c.id));c===chat?newChat():renderChats()}}))));
+}
+function attChip(a,onRemove){
+  const chip=el("div",{className:"att"});
+  if(a.blob && /^image\//.test(a.blob.type)) chip.append(el("img",{src:a.url||=URL.createObjectURL(a.blob),alt:""}));
+  else chip.append(el("span",{className:"ext",textContent:extOf(a.name).slice(0,5)||"?"}));
+  chip.append(el("div",{},el("b",{textContent:a.name}),el("small",{textContent:fmtSize(a.size)})));
+  if(onRemove) chip.append(el("button",{textContent:"✕",onclick:onRemove}));
+  return chip;
+}
+function renderPending(){ $("atts").replaceChildren(...pending.map(a=>attChip(a,()=>{pending=pending.filter(x=>x!==a);renderPending()}))) }
+function addFiles(list){
+  for(const f of list){
+    if(f.size>MAX_FILE){ toast(f.name+" ใหญ่เกิน 2GB (เพดานของ Gemini)"); continue }
+    // url is kept off the stored object
+    pending.push({name:f.name,size:f.size,blob:f});
+  }
+  renderPending();
+}
+function bubble(m,i){
+  const body=el("div",{className:"body"});
+  const box=el("div",{className:"msg "+m.role},body);
+  if(m.atts?.length) body.append(el("div",{className:"atts"},...m.atts.map(a=>attChip(a))));
+  const text=el("div",{className:"text"}); body.append(text);
+  if(m.role==="user") text.textContent=m.text;
+  else { md(text,m.text); decorate(text) }
+  const cards=m.role==="model"&&fileCards(m); if(cards) body.append(cards);
+  for(const img of m.images||[]) body.append(el("img",{className:"gen",src:`data:${img.mime_type};base64,${img.data}`,alt:"รูปจาก AI"}));
+  if(m.sources?.length) body.append(el("div",{className:"sources"},...m.sources.map(s=>el("a",{href:/^https:/.test(s.uri)?s.uri:"#",target:"_blank",rel:"noopener",textContent:s.title||s.uri}))));
+  if(m.error) body.append(el("div",{className:"error",textContent:m.error}));
+  const acts=el("div",{className:"acts"},el("button",{textContent:"คัดลอก",onclick:()=>navigator.clipboard.writeText(m.text).then(()=>toast("คัดลอกแล้ว"))}));
+  if(m.role==="user") acts.append(el("button",{textContent:"แก้แล้วส่งใหม่",onclick:()=>{if(aborter)return;$("input").value=m.text;pending=[...(m.atts||[])];chat.messages.splice(i);render();renderPending();grow();$("input").focus()}}));
+  else if(i===chat.messages.length-1) acts.append(el("button",{textContent:"ตอบใหม่",onclick:()=>{if(aborter)return;chat.messages.pop();generate()}}));
+  if(m.time?.first) acts.append(el("small",{textContent:`${m.model} · เริ่มตอบ ${(m.time.first/1000).toFixed(1)}s · รวม ${(m.time.total/1000).toFixed(1)}s`}));
+  body.append(acts);
+  return box;
+}
+function render(){
+  if(!chat.messages.length){
+    const h=new Date().getHours(), hi=h<12?"สวัสดีตอนเช้า":h<18?"สวัสดีตอนบ่าย":"สวัสดีตอนเย็น";
+    $("msgs").replaceChildren(el("div",{className:"hello"},el("h1",{textContent:"✦ "+hi}),el("p",{textContent:"วันนี้ให้ช่วยอะไรดี"}),
+      el("div",{className:"suggest"},...PROMPTS.slice(0,4).map(p=>el("button",{className:"chip",textContent:p.name,onclick:()=>{$("input").value=p.text;grow();$("input").focus()}})))));
+    if(!models.length && me?.role==="admin") $("msgs").firstChild.append(el("button",{className:"btn primary",textContent:"ตั้ง API key และสแกนโมเดล",onclick:()=>openAdmin("models")}));
+  } else $("msgs").replaceChildren(...chat.messages.map(bubble));
+  $("scroll").scrollTop=$("scroll").scrollHeight;
+}
+function renderAll(){ renderChats(); renderRoles(); render(); renderPending() }
+
+/* ---------- sending ---------- */
+function stop(){ aborter?.abort() }
+async function history(ctx){
+  const out=[];
+  // newest first, so recent files get the inline budget
+  for(let i=ctx.msgs.length-1;i>=0;i--){
+    const m=ctx.msgs[i], parts=[];
+    for(const a of m.atts||[]) parts.push(...await fileParts(a,ctx));
+    if(m.text) parts.push({text:m.text});
+    if(parts.length) out.unshift({role:m.role==="user"?"user":"model",parts});
+  }
+  return out;
+}
+async function generate(){
+  const c=chat, msgs=[...c.messages], model=$("model").value;
+  const reply={role:"model",text:"",images:[],sources:[],model};
+  const started=performance.now(); let first=0; c.messages.push(reply);
+  const ctl=aborter=new AbortController();
+  $("send").textContent="■"; render();
+  const node=$("msgs").lastChild.querySelector(".text");
+  const status=s=>{ node.innerHTML=""; node.append(el("span",{className:"status",textContent:s})) };
+  status("กำลังคิด...");
+  try{
+    const ctx={msgs,budget:3*MB,progress:status,signal:ctl.signal};
+    const contents=await history(ctx);
+    const role=allRoles().find(r=>r.id===c.role)||ROLES[0];
+    const system=[BASE_PROMPT,role.text,store.get("global:"+me.name,"")].filter(Boolean).join("\n\n");
+    const res=await api("chat",{model,contents,system,temperature:+store.get("temp",1),
+      web:$("web").ariaPressed==="true",code:$("code").ariaPressed==="true"},ctl.signal);
+    status("กำลังคิด...");
+    const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf="", painted=0, finish="";
+    const take=line=>{
+      if(!line.startsWith("data:")) return;
+      const j=JSON.parse(line.slice(5));
+      if(j.error) throw new Error(j.error.message);
+      if(j.promptFeedback?.blockReason) throw new Error("คำขอถูกบล็อก: "+j.promptFeedback.blockReason);
+      const cand=j.candidates?.[0]; if(!cand) return;
+      for(const p of cand.content?.parts||[]){
+        if(p.thought) continue;
+        if(p.text){ reply.text+=p.text; first ||= performance.now()-started }
+        const code=p.executableCode, out=p.codeExecutionResult, img=p.inlineData;
+        if(code) reply.text+=`\n\n\`\`\`${(code.language||"").toLowerCase()}\n${code.code}\n\`\`\`\n`;
+        if(out) reply.text+=`\n\nผลการรัน:\n\`\`\`\n${out.output||""}\n\`\`\`\n`;
+        if(img) (img.mimeType.startsWith("image/")?reply.images:(reply.files||=[])).push({mime_type:img.mimeType,data:img.data});
+      }
+      for(const g of cand.groundingMetadata?.groundingChunks||[]) if(g.web && !reply.sources.some(s=>s.uri===g.web.uri)) reply.sources.push(g.web);
+      if(cand.finishReason) finish=cand.finishReason;
+    };
+    for(;;){
+      const {value,done}=await reader.read();
+      buf+=value||"";
+      const lines=buf.split(/\r?\n/); buf=done?"":lines.pop();
+      lines.forEach(take);
+      if(reply.text && (done || Date.now()-painted>80)){
+        const s=$("scroll"), stick=s.scrollHeight-s.scrollTop-s.clientHeight<120;
+        md(node,reply.text); painted=Date.now(); if(stick) s.scrollTop=s.scrollHeight;
+      }
+      if(done) break;
+    }
+    if(!finish) reply.error="การเชื่อมต่อถูกตัดก่อนตอบจบ (เกิน 60 วินาที?) พิมพ์ว่า \"ต่อ\"";
+    else if(finish!=="STOP") reply.error = finish==="MAX_TOKENS" ? "คำตอบยาวเกินเพดาน พิมพ์ว่า \"ต่อ\" เพื่อให้เขียนต่อ" : "หยุดตอบเพราะ: "+finish;
+  }catch(e){
+    reply.error = e.name==="AbortError" ? "หยุดแล้ว" : "เกิดข้อผิดพลาด: " + (e.status===413||e.status===500 ? "คำขออาจใหญ่เกินไป ลองเริ่มแชตใหม่" : e.message);
+  }
+  reply.time = {first:Math.round(first), total:Math.round(performance.now()-started)};
+  refresh().catch(()=>{});
+  if(aborter===ctl){ aborter=null; $("send").textContent="↑" }
+  if(chat===c) render();
+  if(c===chat || chats.includes(c)) await save(c);
+}
+function send(){
+  if(aborter) return stop();
+  const text=$("input").value.trim();
+  if(!text && !pending.length) return;
+  if(!$("model").value) return toast("ยังไม่มีโมเดลให้ใช้")
+  chat.messages.push({role:"user",text,atts:pending.map(({url,...a})=>a)});
+  if(chat.messages.length===1) chat.title=(text||pending[0].name).slice(0,40);
+  $("input").value=""; pending=[]; grow(); renderPending(); save(); generate();
+}
+function grow(){ const t=$("input"); t.style.height="auto"; t.style.height=Math.min(t.scrollHeight,200)+"px" }
+
+/* ---------- events ---------- */
+$("send").onclick=send;
+$("input").oninput=grow;
+$("input").onkeydown=e=>{ if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&matchMedia("(pointer:fine)").matches){ e.preventDefault(); if(!aborter) send() } };
+$("input").onpaste=e=>{ if(e.clipboardData.files.length){ e.preventDefault(); addFiles(e.clipboardData.files) } };
+$("file").onchange=e=>{ addFiles(e.target.files); e.target.value="" };
+let depth=0; const hasFiles=e=>e.dataTransfer?.types.includes("Files");
+addEventListener("dragenter",e=>{ if(hasFiles(e)){ depth++; $("drop").classList.add("on") } });
+addEventListener("dragleave",e=>{ if(hasFiles(e) && --depth<=0) $("drop").classList.remove("on") });
+addEventListener("dragover",e=>{ if(hasFiles(e)) e.preventDefault() });
+addEventListener("drop",e=>{ if(hasFiles(e)){ e.preventDefault(); depth=0; $("drop").classList.remove("on"); addFiles(e.dataTransfer.files) } });
+$("newChat").onclick=()=>{ newChat(); document.body.classList.remove("open") };
+$("search").oninput=renderChats;
+$("menu").onclick=()=>document.body.classList.toggle("open");
+$("shade").onclick=()=>document.body.classList.remove("open");
+document.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>$(b.dataset.open).showModal());
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
+$("previewDlg").onclose=()=>$("frame").src="about:blank";
+$("model").onchange=e=>store.set("model",e.target.value);
+$("role").onchange=e=>{ chat.role=e.target.value; save() };
+for(const id of ["web","code"]) $(id).onclick=e=>e.currentTarget.ariaPressed=String(e.currentTarget.ariaPressed!=="true");
+$("global").oninput=e=>store.set("global:"+me.name,e.target.value);
+$("temp").value=store.get("temp",1); $("tempOut").textContent=$("temp").value;
+$("temp").oninput=e=>{ store.set("temp",+e.target.value); $("tempOut").textContent=e.target.value };
+$("roleSave").onclick=()=>{
+  const name=$("roleName").value.trim(), text=$("roleText").value.trim();
+  if(!name||!text) return toast("ใส่ชื่อและรายละเอียดบทบาท");
+  if(editingRole) Object.assign(editingRole,{name,text}); else customRoles.push({id:"c"+Date.now(),icon:"⭐",name,text});
+  store.set("roles:"+me.name,customRoles); editingRole=null; $("roleName").value=$("roleText").value=""; $("roleFormTitle").textContent="เพิ่มบทบาท"; renderRoles();
+};
+$("pSave").onclick=()=>{
+  const name=$("pName").value.trim(), text=$("pText").value.trim();
+  if(!name||!text) return toast("ใส่ชื่อและข้อความ");
+  customPrompts.push({id:"c"+Date.now(),name,text}); store.set("prompts:"+me.name,customPrompts); $("pName").value=$("pText").value=""; renderPrompts();
+};
+$("export").onclick=()=>chat.messages.length ? download("chat.md",chat.messages.map(m=>`## ${m.role==="user"?"คุณ":"AI"}\n\n${(m.atts||[]).map(a=>"[ไฟล์: "+a.name+"]\n").join("")}${m.text}`).join("\n\n")) : toast("ยังไม่มีข้อความ");
+const setTheme=t=>{ document.documentElement.dataset.theme=t; store.set("theme",t) };
+setTheme(store.get("theme",matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"));
+$("theme").onclick=()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark");
+
+/* ---------- account ---------- */
+let registering=false, needSetup=false;
+function authMode(reg){
+  registering=reg; $("authTitle").textContent=reg?(needSetup?"สร้างบัญชีแอดมิน":"สมัครสมาชิก"):"เข้าสู่ระบบ";
+  $("authSwitch").textContent=reg?"มีบัญชีแล้ว":"สมัครสมาชิก"; $("aCode").hidden=!(reg&&needSetup); $("authMsg").textContent="";
+}
+$("authSwitch").onclick=()=>authMode(!registering);
+$("authForm").onsubmit=async e=>{
+  e.preventDefault(); $("authMsg").textContent="";
+  try{ await api(registering?"register":"login",{name:$("aName").value,password:$("aPass").value,code:$("aCode").value}); $("aPass").value=$("aCode").value=""; await start() }
+  catch(err){ $("authMsg").textContent=err.message }
+};
+$("logout").onclick=async()=>{ stop(); await api("logout",{}).catch(()=>{}); location.reload() };
+$("pwSave").onclick=async()=>{
+  try{ await api("password",{old:$("oldPw").value,password:$("newPw").value}); $("oldPw").value=$("newPw").value=""; toast("เปลี่ยนรหัสแล้ว") }catch(e){ toast(e.message) }
+};
+$("backup").onclick=()=>download("nova-backup.json",JSON.stringify(chats.map(c=>({...c,messages:c.messages.map(m=>({...m,atts:m.atts?.map(a=>({name:a.name,size:a.size,blob:null}))}))}))));
+$("restore").onchange=async e=>{
+  try{
+    const data=JSON.parse(await e.target.files[0].text());
+    for(const c of data){
+      if(typeof c.title!=="string"||!Array.isArray(c.messages)) throw 0;
+      const copy={id:crypto.randomUUID(),title:c.title,role:String(c.role),messages:c.messages.map(m=>({role:m.role==="user"?"user":"model",text:String(m.text||""),atts:(m.atts||[]).map(a=>({name:String(a.name),size:+a.size,blob:null}))}))};
+      await save(copy);
+    }
+    toast("นำเข้าแล้ว");
+  }catch{ toast("ไฟล์สำรองไม่ถูกต้อง") }
+  e.target.value="";
+};
+$("zipAll").onclick=()=>downloadZip(chatFiles(),"chat-files.zip");
+$("adminBtn").onclick=()=>openAdmin("home");
+$("ping").onclick=()=>ping(true);
+
+async function start(){
+  await refresh();
+  // roles, prompts and settings are kept per account
+  customRoles=store.get("roles:"+me.name,[]); customPrompts=store.get("prompts:"+me.name,[]);
+  $("global").value=store.get("global:"+me.name,"");
+  try{ chats=(await db("readonly",s=>s.getAll())).reverse() }catch{}
+  chat={id:crypto.randomUUID(),title:"แชตใหม่",role:"b0",messages:[]};
+  document.body.classList.remove("locked");
+  renderPrompts(); renderAll(); ping(); setInterval(()=>document.hidden||ping(),20000);
+}
+(async()=>{
+  try{ await start() }
+  catch{
+    try{ const s=await (await api("status")).json(); needSetup=s.needSetup; $("authSwitch").hidden=!s.openRegister&&!needSetup; authMode(needSetup) }
+    catch(e){ $("authMsg").textContent="ติดต่อเซิร์ฟเวอร์ไม่ได้: "+e.message }
+  }
+})();
