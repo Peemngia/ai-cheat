@@ -70,11 +70,12 @@ function renderAdmin(){
   if(adminTab==="system"){
     const check=(label,v)=>{const i=el("input",{type:"checkbox",checked:v});return [i,el("label",{className:"modelpick"},i,label)]};
     const [reg,regL]=check("เปิดรับสมัครสมาชิก",s.openRegister), [mt,mtL]=check("โหมดปิดปรับปรุง (ใช้ได้เฉพาะแอดมิน)",s.maintenance), [tl,tlL]=check("ให้ผู้ใช้ค้นเว็บและรันโค้ดได้",s.tools);
-    const lim=el("input",{type:"number",min:0,value:s.dailyLimit}), up=el("input",{type:"number",min:0,value:s.dailyUploadMB});
+    const lim=el("input",{type:"number",min:0,value:s.dailyLimit}), up=el("input",{type:"number",min:0,value:s.dailyUploadMB}), sto=el("input",{type:"number",min:0,value:s.storageMB});
     const ann=el("input",{value:s.announcement}), sys=el("textarea",{rows:5,value:s.systemPrompt});
     box.replaceChildren(regL,mtL,tlL,el("label",{},"ข้อความต่อคนต่อวัน",lim),el("label",{},"อัปโหลดไฟล์ใหญ่ต่อคนต่อวัน (MB)",up),
       el("label",{},"ประกาศถึงผู้ใช้",ann),el("label",{},"พร้อมท์ระบบ (บังคับใช้กับทุกคน)",sys),
-      btn("บันทึก",()=>adminCall("admin/settings",{openRegister:reg.checked,maintenance:mt.checked,tools:tl.checked,dailyLimit:lim.value,dailyUploadMB:up.value,announcement:ann.value,systemPrompt:sys.value}),"btn primary"));
+      el("label",{},"พื้นที่เก็บไฟล์ต่อคน (MB, 0 = ไม่จำกัด)",sto),
+      btn("บันทึก",()=>adminCall("admin/settings",{openRegister:reg.checked,maintenance:mt.checked,tools:tl.checked,dailyLimit:lim.value,dailyUploadMB:up.value,storageMB:sto.value,announcement:ann.value,systemPrompt:sys.value}),"btn primary"));
   }
   if(adminTab==="logs") box.replaceChildren(table(["เวลา","ผู้ใช้","เหตุการณ์"],d.logs.map(l=>[new Date(l.at).toLocaleString("th-TH"),l.who,l.what])));
 }

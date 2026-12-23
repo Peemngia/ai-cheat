@@ -204,16 +204,24 @@ async function generate(){
   const status=s=>{ node.innerHTML=""; node.append(el("span",{className:"status",textContent:s})) };
   status("กำลังคิด...");
   try{
-    const ctx={msgs,budget:2.5*MB,progress:status,signal:ctl.signal};
+    const ctx={msgs,model,budget:2.5*MB,progress:status,signal:ctl.signal};
     const contents=await history(ctx);
     const role=allRoles().find(r=>r.id===c.role)||ROLES[0];
     const system=[BASE_PROMPT,role.text,store.get("global:"+me.name,"")].filter(Boolean).join("\n\n");
-    const res=await api("chat",{model,contents,system,temperature:+store.get("temp",1),
+    // โมเดลคนใช้เยอะ: ลองตัวเดิม 3 ครั้ง แล้วสลับไปโมเดลสำรอง
+    const spare=model.startsWith("x:")?[]:[...$("model").options].map(o=>o.value)
+      .filter(v=>v!==model && /^gemini.*flash/.test(v) && !/image|tts|audio|live/.test(v))
+      .sort().reverse().slice(0,2);
+    const plan=[model,model,model,...spare];
+    let finish="", typing;
+    for(let n=0;;n++){
+    try{
+    const res=await api("chat",{model:plan[n],contents,system,temperature:+store.get("temp",1),
       web:$("web").ariaPressed==="true",code:$("code").ariaPressed==="true"},ctl.signal);
     status("กำลังคิด...");
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buf="", finish="";
-    const typing=typer(node); following=true;
+    let buf="";
+    typing=typer(node); following=true;
     const take=line=>{
       if(!line.startsWith("data:")) return;
       const j=JSON.parse(line.slice(5));
@@ -239,6 +247,18 @@ async function generate(){
       if(reply.text) typing.push(reply.text);
       if(done) break;
     }
+    reply.model=plan[n];
+    break;
+    }catch(e){
+      const busy=/high demand|overloaded|unavailable|\b503\b|try again later/i.test(e.message);
+      if(!busy || reply.text || reply.images.length || reply.files || ctl.signal.aborted || n+1>=plan.length) throw e;
+      const wait=plan[n+1]===plan[n]?(n+1)*3:1;
+      status(plan[n+1]===plan[n]?`โมเดลคนใช้เยอะ กำลังลองใหม่ใน ${wait} วินาที...`:`เปลี่ยนไปใช้โมเดลสำรอง ${plan[n+1]}...`);
+      await new Promise((ok,no)=>{ const t=setTimeout(ok,wait*1000); ctl.signal.addEventListener("abort",()=>{ clearTimeout(t); no(new DOMException("","AbortError")) },{once:true}) });
+      finish="";
+    }
+    }
+    if(reply.model!==model) toast("ตอบด้วยโมเดลสำรอง: "+reply.model);
     await typing.finish();
     if(!finish) reply.error="การเชื่อมต่อถูกตัดก่อนตอบจบ (เกิน 300 วินาที?) พิมพ์ว่า \"ต่อ\"";
     else if(finish!=="STOP") reply.error = finish==="MAX_TOKENS" ? "คำตอบยาวเกินเพดาน พิมพ์ว่า \"ต่อ\" เพื่อให้เขียนต่อ" : "หยุดตอบเพราะ: "+finish;

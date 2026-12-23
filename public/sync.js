@@ -10,9 +10,7 @@ save=async function(c=chat){
   if(!c.messages.length) return;
   c.updated=Date.now();
   await localSave(c);
-  await uploadAll(c);
-  await localSave(c);
-  await cloudSave(c);
+  uploadAll(c).then(async()=>{ if(chats.includes(c)){ await localSave(c); await cloudSave(c) } });
 };
 const cloudDelete=id=>api("chat-delete",{id}).catch(()=>toast("ลบบนเซิร์ฟเวอร์ไม่สำเร็จ"));
 async function cloudPull(){
