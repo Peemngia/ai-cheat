@@ -175,7 +175,7 @@ function renderAll(){ renderChats(); renderRoles(); render(); renderPending() }
 
 /* ---------- sending ---------- */
 function stop(){ aborter?.abort() }
-async function history(ctx){
+async function buildHistory(ctx){
   const out=[];
   // newest first, so recent files get the inline budget
   for(let i=ctx.msgs.length-1;i>=0;i--){
@@ -205,14 +205,22 @@ async function generate(){
   status("กำลังคิด...");
   try{
     const ctx={msgs,model,budget:2.5*MB,progress:status,signal:ctl.signal};
-    const contents=await history(ctx);
+    const contents=await buildHistory(ctx);
     const role=allRoles().find(r=>r.id===c.role)||ROLES[0];
     const system=[BASE_PROMPT,role.text,store.get("global:"+me.name,"")].filter(Boolean).join("\n\n");
-    // โมเดลคนใช้เยอะ: ลองตัวเดิม 3 ครั้ง แล้วสลับไปโมเดลสำรอง
-    const spare=model.startsWith("x:")?[]:[...$("model").options].map(o=>o.value)
-      .filter(v=>v!==model && /^gemini.*flash/.test(v) && !/image|tts|audio|live/.test(v))
-      .sort().reverse().slice(0,2);
-    const plan=[model,model,model,...spare];
+    // โมเดลคนใช้เยอะ: ลองตัวเดิมซ้ำ (เว้นช่วงนานขึ้นเรื่อย ๆ) แล้วค่อยสลับโมเดลสำรอง
+    // โมเดลที่เพิ่งเจอ error นี้ จะถูกข้ามไปก่อนชั่วคราว ไม่ให้ทุกคนต้องรอซ้ำ
+    const cooldown=JSON.parse(sessionStorage.busyModels||"{}");
+    const notBusy=v=>!cooldown[v]||Date.now()-cooldown[v].t>cooldown[v].d;
+    const rank=store.get("fallbackOrder",[]);
+    const opts=[...$("model").options].map(o=>o.value).filter(v=>v!==model && !/image|tts|audio|live|embed/.test(v));
+    // ไฟล์ที่แนบ (PDF, วิดีโอ, เสียง, ไฟล์ใหญ่) ผูกกับบัญชี Gemini เท่านั้น สลับได้แค่โมเดล Gemini ด้วยกัน
+    const hasFile=contents.some(c=>c.parts?.some(p=>p.file_data||p.fileData||(p.inline_data||p.inlineData)?.data?.length>200000));
+    const ok=v=>!hasFile||!v.startsWith("x:");
+    const spare=[...opts.filter(v=>ok(v)&&notBusy(v)).sort((a,b)=>(rank.indexOf(b)+1||-99)-(rank.indexOf(a)+1||-99)||(/flash/.test(a)===/flash/.test(b)?0:/flash/.test(a)?-1:1)),
+                 ...opts.filter(v=>ok(v)&&!notBusy(v))].slice(0,4);
+    const plan=notBusy(model)?[model,model,model,model,...spare]:[...spare,model];
+    const markBusy=(v,d=45000)=>{cooldown[v]={t:Date.now(),d}; sessionStorage.busyModels=JSON.stringify(cooldown)};
     let finish="", typing;
     for(let n=0;;n++){
     try{
@@ -250,10 +258,18 @@ async function generate(){
     reply.model=plan[n];
     break;
     }catch(e){
+      // "คนใช้เยอะชั่วคราว" ลองโมเดลเดิมซ้ำได้ / "โควตาเต็ม" ของโมเดลนี้มักไม่หายเร็ว ควรสลับโมเดลทันที
       const busy=/high demand|overloaded|unavailable|\b503\b|try again later/i.test(e.message);
-      if(!busy || reply.text || reply.images.length || reply.files || ctl.signal.aborted || n+1>=plan.length) throw e;
-      const wait=plan[n+1]===plan[n]?(n+1)*3:1;
-      status(plan[n+1]===plan[n]?`โมเดลคนใช้เยอะ กำลังลองใหม่ใน ${wait} วินาที...`:`เปลี่ยนไปใช้โมเดลสำรอง ${plan[n+1]}...`);
+      const quota=/\b429\b|quota|rate.?limit|resource.?exhausted/i.test(e.message);
+      if(!(busy||quota) || reply.text || reply.images.length || reply.files || ctl.signal.aborted) throw e;
+      // โควตาเต็ม: ข้ามรอบที่จะลองโมเดลเดิมซ้ำทั้งหมด ไปโมเดลถัดไปที่ต่างออกไปทันที
+      if(quota){ let i=n+1; while(i<plan.length && plan[i]===plan[n]) i++; plan.splice(n+1,i-n-1) }
+      const sameNext=plan[n+1]===plan[n] && !quota;
+      if(quota) markBusy(plan[n],60000); else if(!sameNext) markBusy(plan[n]);
+      if(n+1>=plan.length) throw new Error(e.message+` (ลองแล้ว ${new Set(plan).size} โมเดล: ${[...new Set(plan)].join(", ")})`);
+      const retryIn=+(/retry in (\d+(?:\.\d+)?)s/i.exec(e.message)?.[1]);
+      const wait=!sameNext?0.5:retryIn?Math.min(65,retryIn+1):Math.min(20,2**n)+Math.random()*2;
+      status(!sameNext?`เปลี่ยนไปใช้โมเดลสำรอง ${plan[n+1]}...`:`${quota?"โควตาโมเดลนี้เต็มชั่วคราว":"โมเดลคนใช้เยอะ"} กำลังลองใหม่ใน ${wait.toFixed(0)} วินาที...`);
       await new Promise((ok,no)=>{ const t=setTimeout(ok,wait*1000); ctl.signal.addEventListener("abort",()=>{ clearTimeout(t); no(new DOMException("","AbortError")) },{once:true}) });
       finish="";
     }

@@ -18,6 +18,7 @@
     <p id="authMsg" class="error"></p>
     <button class="btn primary">ตกลง</button>
     <button type="button" id="authSwitch" class="btn">สมัครสมาชิก</button>
+    <a id="googleBtn" class="btn" href="/api/auth-google-start" hidden>เข้าสู่ระบบด้วย Google</a>
   </form>
 </div>
 <aside id="side">
@@ -70,10 +71,16 @@
   <label>ความสร้างสรรค์ (temperature) <output id="tempOut"></output>
     <input id="temp" type="range" min="0" max="2" step="0.1"></label>
   <button id="keyBtn" class="btn primary" hidden>ใส่ API key และสแกนโมเดล</button>
+  <div id="changePwBox">
   <h3>เปลี่ยนรหัสผ่าน</h3>
   <input id="oldPw" type="password" placeholder="รหัสเดิม" autocomplete="current-password">
   <input id="newPw" type="password" placeholder="รหัสใหม่" autocomplete="new-password">
   <button id="pwSave" class="btn">เปลี่ยนรหัส</button>
+  </div>
+  <h3>ความปลอดภัยบัญชี</h3>
+  <div id="pwBox"></div>
+  <div id="tfaBox"></div>
+  <div id="sessionsBox"></div>
   <h3>ข้อมูลแชต</h3>
   <div class="row"><button id="backup" class="btn">สำรองข้อความ (.json)</button><label class="btn">นำเข้า<input id="restore" type="file" accept=".json" hidden></label></div>
   <div class="row end"><button class="btn" data-close>เสร็จ</button></div>
@@ -104,7 +111,7 @@
 
 <dialog id="adminDlg" class="wide">
   <div class="row"><h2>แผงแอดมิน</h2><span class="grow"></span><button class="btn" data-close>ปิด</button></div>
-  <div class="tabs"><button data-tab="files" class="chip">ไฟล์</button><button data-tab="home" class="chip">ภาพรวม</button><button data-tab="users" class="chip">ผู้ใช้</button><button data-tab="models" class="chip">API และโมเดล</button><button data-tab="system" class="chip">ระบบ</button><button data-tab="logs" class="chip">บันทึก</button></div>
+  <div class="tabs"><button data-tab="files" class="chip">ไฟล์</button><button data-tab="modelstats" class="chip">สถิติโมเดล</button><button data-tab="home" class="chip">ภาพรวม</button><button data-tab="users" class="chip">ผู้ใช้</button><button data-tab="models" class="chip">API และโมเดล</button><button data-tab="system" class="chip">ระบบ</button><button data-tab="logs" class="chip">บันทึก</button></div>
   <div id="adminBody"></div>
 </dialog>
 
@@ -121,6 +128,9 @@
 <script src="smooth.js"></script>
 <script src="sync.js"></script>
 <script src="files2.js"></script>
+<script src="features2.js"></script>
+<script src="features3.js"></script>
+<script src="features4.js"></script>
 <script src="admin.js"></script>
 </body>
 </html>

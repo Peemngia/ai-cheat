@@ -27,8 +27,13 @@ function renderAdmin(){
       u.name,u.role,u.banned?"ระงับ":"ปกติ",u.today.requests,u.role==="admin"?"ไม่จำกัด":u.limit??`${s.dailyLimit} (ค่ากลาง)`,new Date(u.lastSeen).toLocaleString("th-TH"),
       el("span",{},
         btn("โควตา",()=>{const v=prompt("ข้อความต่อวัน (เว้นว่าง = ค่ากลาง)",u.limit??"");if(v!==null)act(u,"limit",v)}),
-        btn("รีเซ็ตรหัส",()=>{const v=prompt("รหัสใหม่ของ "+u.name+" (8 ตัวขึ้นไป)");if(v)act(u,"password",v)}),
+        btn("พื้นที่ไฟล์",()=>{const v=prompt("พื้นที่เก็บไฟล์ (MB) เฉพาะคนนี้ (เว้นว่าง = ใช้ค่ากลางของระบบ)",u.storageMB??"");if(v!==null)act(u,"storage",v)}),
+btn(u.hasPassword?"รีเซ็ตรหัส":"ตั้งรหัสผ่าน",()=>{const v=prompt((u.hasPassword?"รหัสใหม่ของ ":"ตั้งรหัสผ่านให้ ")+u.name+" (8 ตัวขึ้นไป)");if(v)act(u,"password",v)}),
+        u.googleOnly?el("span",{textContent:"(สมัครผ่าน Google) "}):"",
+        u.tfa?btn("ปิด 2FA",()=>confirm("ปิด 2FA ของ "+u.name+"?")&&act(u,"2fa-disable")):"",
         ...(u.name===me.name?[]:[
+          u.role==="admin"?"":btn("เข้าสู่ระบบแทน",async()=>{if(!confirm("เข้าสู่ระบบแทนบัญชี "+u.name+"? คุณจะออกจากบัญชีแอดมินชั่วคราว"))return;
+            try{ await api("admin/user",{name:u.name,action:"login-as"}); location.reload() }catch(e){ toast(e.message) }}),
           btn(u.banned?"ปลดระงับ":"ระงับ",()=>act(u,"ban")),
           btn(u.role==="admin"?"ถอดแอดมิน":"ตั้งแอดมิน",()=>confirm("เปลี่ยนสิทธิ์ "+u.name+"?")&&act(u,"role")),
           btn("ลบ",()=>confirm("ลบบัญชี "+u.name+"?")&&act(u,"delete"))]))])));
@@ -78,5 +83,18 @@ function renderAdmin(){
       btn("บันทึก",()=>adminCall("admin/settings",{openRegister:reg.checked,maintenance:mt.checked,tools:tl.checked,dailyLimit:lim.value,dailyUploadMB:up.value,storageMB:sto.value,announcement:ann.value,systemPrompt:sys.value}),"btn primary"));
   }
   if(adminTab==="logs") box.replaceChildren(table(["เวลา","ผู้ใช้","เหตุการณ์"],d.logs.map(l=>[new Date(l.at).toLocaleString("th-TH"),l.who,l.what])));
+  if(adminTab==="modelstats"){
+    const totals=new Map();
+    for(const day of d.modelDays) for(const [m,v] of Object.entries(day.stats)) {
+      const t=totals.get(m)||{requests:0,tokens:0}; t.requests+=v.requests||0; t.tokens+=v.tokens||0; totals.set(m,t);
+    }
+    const rows=[...totals].sort((a,b)=>b[1].requests-a[1].requests);
+    const max=Math.max(1,...rows.map(r=>r[1].requests));
+    box.replaceChildren(el("p",{textContent:"จำนวนครั้งที่เรียกแต่ละโมเดล รวม 14 วันล่าสุด"}),
+      ...rows.map(([m,v])=>el("div",{className:"statrow"},
+        el("div",{className:"bar",style:`width:${Math.max(2,v.requests/max*100)}%`}),
+        el("span",{textContent:`${m} · ${v.requests} ครั้ง · ~${v.tokens.toLocaleString()} โทเคน`}))),
+      !rows.length&&el("p",{textContent:"ยังไม่มีข้อมูล"}));
+  }
 }
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{adminTab=b.dataset.tab;if(adminData)renderAdmin()});

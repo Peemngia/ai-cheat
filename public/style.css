@@ -119,3 +119,16 @@ body.locked>:is(#side,main,#shade){display:none}
 .msg:last-child{content-visibility:visible}
 .tobottom{align-self:center;margin:-44px 0 8px;width:36px;height:36px;border-radius:50%;z-index:2;cursor:pointer}
 .tobottom[hidden]{display:none}
+.model-search{margin:4px 0;width:100%;box-sizing:border-box}
+#modelStar.icon{background:none;border:none;cursor:pointer;font-size:18px}
+.icon.on{color:var(--accent)}
+.charcount{display:block;text-align:right;color:var(--mute);opacity:.7;padding:0 4px}
+.statrow{position:relative;margin:6px 0;background:var(--side);border-radius:6px;overflow:hidden;padding:6px 8px}
+.statrow .bar{position:absolute;inset:0;background:var(--accent);opacity:.18;z-index:0}
+.statrow span{position:relative;z-index:1}
+.tagbar{display:flex;flex-wrap:wrap;gap:4px;padding:4px}
+.cmplist{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto}
+.cmpchk{display:flex;gap:6px;align-items:center}
+.cmpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.cmpcol{border:1px solid var(--line);border-radius:8px;padding:8px;overflow:auto;max-height:60vh}
+.cmpout{font-size:14px}
