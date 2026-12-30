@@ -39,7 +39,7 @@ btn(u.hasPassword?"รีเซ็ตรหัส":"ตั้งรหัสผ�
           btn("ลบ",()=>confirm("ลบบัญชี "+u.name+"?")&&act(u,"delete"))]))])));
   }
   if(adminTab==="models"){
-    const key=el("textarea",{rows:4,autocomplete:"off",spellcheck:false,placeholder:"วาง Gemini API key ใหม่ บรรทัดละ 1 คีย์ (เว้นว่างเพื่อใช้คีย์เดิม)",disabled:d.keyFromEnv});
+    const key=el("textarea",{rows:4,autocomplete:"off",spellcheck:false,placeholder:"วาง Gemini API key ใหม่ บรรทัดละ 1 คีย์ (เว้นว่างเพื่อใช้คีย์เดิม)"});
     const saved=d.keys.map((k,i)=>el("div",{className:"row"},el("span",{textContent:`คีย์ ${i+1}: ${k}${i===0?" (คีย์หลัก ใช้กับไฟล์ใหญ่)":""}`}),
       d.keyFromEnv?"":btn("ลบ",()=>{ if(confirm("ลบคีย์ "+k+"?")) adminCall("admin/key-delete",{i},"ลบแล้ว") },"btn")));
     const checks=d.models.map(m=>el("label",{className:"modelpick"},el("input",{type:"checkbox",value:m.id,checked:s.allowed.includes(m.id)}),`${m.name} (${m.id})`));
@@ -52,7 +52,7 @@ btn(u.hasPassword?"รีเซ็ตรหัส":"ตั้งรหัสผ�
       try{ const j=await (await api("admin/scan",{key:key.value})).json(); toast(`สำเร็จ พบ ${j.models.length} โมเดล`); await loadAdmin(); await refresh(); render() }
       catch(e){ status.textContent="ไม่สำเร็จ: "+e.message; status.classList.add("error"); scan.disabled=false }
     },"btn primary");
-    box.replaceChildren(el("p",{textContent:d.keyFromEnv?"ใช้ key จากตัวแปร GEMINI_API_KEY ใน Vercel (ถ้าจะเปลี่ยน ให้แก้ที่ Vercel)":"key เก็บไว้ที่เซิร์ฟเวอร์ ผู้ใช้มองไม่เห็น"}),key,
+    box.replaceChildren(el("p",{textContent:d.keyFromEnv?"กำลังใช้ key จาก Netlify วางคีย์ใหม่ด้านล่างเพื่อใช้แทนได้":"key เก็บไว้ที่เซิร์ฟเวอร์ ผู้ใช้มองไม่เห็น"}),key,
       ...saved,el("div",{className:"row keyrow"},scan),status,
       el("h3",{textContent:"โมเดลเริ่มต้น"}),def,
       el("h3",{textContent:"โมเดลที่ผู้ใช้เลือกได้ (ไม่ติ๊กเลย = ทุกโมเดล)"}),...checks,

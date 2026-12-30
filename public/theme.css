@@ -40,3 +40,7 @@ dialog{box-shadow:0 20px 60px #0005}
 #palList{max-height:50dvh;overflow:auto;margin-top:6px}
 #palList button{display:block;width:100%;text-align:left;padding:8px 10px}
 #palList button:hover,#palList button.on{background:var(--line)}
+#slash{max-height:220px;overflow:auto;border-bottom:1px solid var(--line);margin-bottom:8px;padding-bottom:6px}
+#slash button{display:block;width:100%;text-align:left;padding:5px 8px}
+#slash button.on,#slash button:hover{background:var(--line)}
+#quote{position:fixed;right:20px;bottom:150px;z-index:6;box-shadow:0 6px 20px #0004}
