@@ -50,7 +50,7 @@ function decorate(node){
     const btn=(t,fn)=>bar.append(el("button",{textContent:t,onclick:fn}));
     if(!fname){
       const f={name:"code."+(EXT_OF[lang]||lang||"txt"),content:raw};
-      if(/^(html|svg|markdown|md|csv|json)$/i.test(lang)) btn("▷ ดูตัวอย่าง",()=>showPreview(f,[f]));
+      if(/^(html|svg|markdown|md|csv|json)$/i.test(lang)) btn("ดูตัวอย่าง",()=>showPreview(f,[f]));
       btn("ดาวน์โหลด",()=>downloadFile(f));
     }
     btn("คัดลอก",()=>navigator.clipboard.writeText(raw).then(()=>toast("คัดลอกแล้ว")));

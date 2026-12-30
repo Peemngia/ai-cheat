@@ -30,44 +30,6 @@ renderModels=function(){
   $("model").addEventListener("change",()=>{store.set("model",$("model").value); const favs=new Set(store.get(favKey(),[])); star.textContent=favs.has($("model").value)?"★":"☆"});
 }
 
-/* ---------- พิมพ์ด้วยเสียง ---------- */
-{ const Recog=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(Recog){
-    const mic=el("button",{className:"icon",title:"พิมพ์ด้วยเสียง",textContent:"♪"});
-    $("file").closest("label").after(mic);
-    let rec=null, base="";
-    mic.onclick=()=>{
-      if(rec){ rec.stop(); return }
-      rec=new Recog(); rec.lang="th-TH"; rec.interimResults=true; rec.continuous=true;
-      base=$("input").value; mic.classList.add("on");
-      rec.onresult=e=>{ let t=""; for(const r of e.results) t+=r[0].transcript; $("input").value=(base?base+" ":"")+t; grow() };
-      rec.onerror=e=>{ if(e.error!=="aborted") toast("ฟังเสียงไม่สำเร็จ: "+e.error) };
-      rec.onend=()=>{ rec=null; mic.classList.remove("on") };
-      try{ rec.start() }catch{ rec=null }
-    };
-  }
-}
-
-/* ---------- อ่านออกเสียงคำตอบ ---------- */
-if(window.speechSynthesis){
-  const baseBubble=bubble;
-  bubble=function(m,i){
-    const box=baseBubble(m,i);
-    if(m.role==="model" && m.text){
-      const acts=box.querySelector(".acts");
-      const sp=el("button",{textContent:"อ่าน",onclick:()=>{
-        if(speechSynthesis.speaking && sp.dataset.on){ speechSynthesis.cancel(); sp.textContent="อ่าน"; delete sp.dataset.on; return }
-        speechSynthesis.cancel();
-        const u=new SpeechSynthesisUtterance(m.text.replace(/[*_`#>\[\]()]/g," ").slice(0,8000)); u.lang="th-TH";
-        u.onend=u.onerror=()=>{ sp.textContent="อ่าน"; delete sp.dataset.on };
-        sp.textContent="หยุด"; sp.dataset.on="1"; speechSynthesis.speak(u);
-      }});
-      acts?.append(sp);
-    }
-    return box;
-  };
-}
-
 /* ---------- ปักหมุดแชต + ส่งออกเป็น Markdown ---------- */
 const baseRenderChats=renderChats;
 renderChats=function(){
