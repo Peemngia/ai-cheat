@@ -64,7 +64,7 @@ addEventListener("drop",e=>{
 },true);
 { const pick=el("input",{type:"file",hidden:true,webkitdirectory:true});
   pick.onchange=()=>{ const list=[...pick.files]; if(list.length) packFolder(list[0].webkitRelativePath.split("/")[0],list.map(f=>[f.webkitRelativePath,f])); pick.value="" };
-  $("file").closest("label").after(el("label",{className:"icon",title:"แนบโฟลเดอร์"},"📁",pick));
+  $("file").closest("label").after(el("label",{className:"icon",title:"แนบโฟลเดอร์"},"▱",pick));
 }
 
 /* ---------- อ่านไฟล์ไบนารีและไฟล์บีบอัด ---------- */

@@ -65,10 +65,10 @@ function preview(html){
 /* ---------- roles & prompts ---------- */
 const allRoles = () => [...ROLES,...customRoles.map(r=>Object.assign(r,{icon:"★"}))];
 function renderRoles(){
-  $("role").replaceChildren(...allRoles().map(r=>new Option(`${r.icon} ${r.name}`,r.id)));
+  $("role").replaceChildren(...allRoles().map(r=>new Option(r.name,r.id)));
   $("role").value = allRoles().some(r=>r.id===chat.role) ? chat.role : "b0";
   $("roleList").replaceChildren(...allRoles().map(r=>{
-    const row=el("div",{className:"item"},el("button",{className:"pick",textContent:`${r.icon} ${r.name}`,onclick:()=>{chat.role=r.id;renderRoles();render();save();$("rolesDlg").close()}}));
+    const row=el("div",{className:"item"},el("button",{className:"pick",textContent:r.name,onclick:()=>{chat.role=r.id;renderRoles();render();save();$("rolesDlg").close()}}));
     if(r.id[0]==="c") row.append(
       el("button",{textContent:"แก้",onclick:()=>{editingRole=r;$("roleName").value=r.name;$("roleText").value=r.text;$("roleFormTitle").textContent="แก้บทบาท"}}),
       el("button",{textContent:"ลบ",onclick:()=>{if(!confirm("ลบบทบาทนี้?"))return;customRoles=customRoles.filter(x=>x!==r);store.set("roles:"+me.name,customRoles);renderRoles()}}));
@@ -95,7 +95,7 @@ async function refresh(){
   me = info.user; models = info.models;
   $("who").textContent = `${me.name} · วันนี้ ${info.usage.requests}${info.limit==null?"":"/"+info.limit} ข้อความ`;
   $("adminBtn").hidden = $("keyBtn").hidden = me.role!=="admin";
-  const note = [info.maintenance&&"✱ ระบบอยู่ในโหมดปิดปรับปรุง",info.announcement].filter(Boolean).join(" · ");
+  const note = [info.maintenance&&"ระบบอยู่ในโหมดปิดปรับปรุง",info.announcement].filter(Boolean).join(" · ");
   $("banner").textContent = note; $("banner").hidden = !note;
   for(const id of ["web","code"]){ $(id).hidden = !info.tools && me.role!=="admin"; if($(id).hidden) $(id).ariaPressed="false" }
   renderModels();
@@ -165,7 +165,7 @@ function bubble(m,i){
 function render(){
   if(!chat.messages.length){
     const h=new Date().getHours(), hi=h<12?"สวัสดีตอนเช้า":h<18?"สวัสดีตอนบ่าย":"สวัสดีตอนเย็น";
-    $("msgs").replaceChildren(el("div",{className:"hello"},el("h1",{textContent:"✦ "+hi}),el("p",{textContent:"วันนี้ให้ช่วยอะไรดี"}),
+    $("msgs").replaceChildren(el("div",{className:"hello"},el("h1",{textContent:hi}),el("p",{textContent:"วันนี้ให้ช่วยอะไรดี"}),
       el("div",{className:"suggest"},...PROMPTS.slice(0,4).map(p=>el("button",{className:"chip",textContent:p.name,onclick:()=>{$("input").value=p.text;grow();$("input").focus()}})))));
     if(!models.length && me?.role==="admin") $("msgs").firstChild.append(el("button",{className:"btn primary",textContent:"ตั้ง API key และสแกนโมเดล",onclick:()=>openAdmin("models")}));
   } else $("msgs").replaceChildren(...chat.messages.map(bubble));
@@ -276,10 +276,10 @@ async function generate(){
     }
     if(reply.model!==model) toast("ตอบด้วยโมเดลสำรอง: "+reply.model);
     await typing.finish();
-    if(!finish) reply.error="การเชื่อมต่อถูกตัดก่อนตอบจบ (เกิน 300 วินาที?) พิมพ์ว่า \"ต่อ\"";
+    if(!finish) reply.error="การเชื่อมต่อถูกตัดก่อนตอบจบ (เกิน 60 วินาที?) พิมพ์ว่า \"ต่อ\"";
     else if(finish!=="STOP") reply.error = finish==="MAX_TOKENS" ? "คำตอบยาวเกินเพดาน พิมพ์ว่า \"ต่อ\" เพื่อให้เขียนต่อ" : "หยุดตอบเพราะ: "+finish;
   }catch(e){
-    reply.error = e.name==="AbortError" ? "หยุดแล้ว" : "เกิดข้อผิดพลาด: " + (e.status===413||e.status===500 ? "คำขออาจใหญ่เกินไป ลองเริ่มแชตใหม่" : e.message);
+    reply.error = e.name==="AbortError" ? "หยุดแล้ว" : "เกิดข้อผิดพลาด: " + (e.status===413 ? "คำขอใหญ่เกินไป ลองลดไฟล์แนบ หรือเริ่มแชตใหม่" : e.status===500 ? "เซิร์ฟเวอร์ขัดข้อง (500: "+e.message+") ดูรายละเอียดใน Netlify Function logs" : e.message);
   }
   reply.time = {first:Math.round(first), total:Math.round(performance.now()-started)};
   refresh().catch(()=>{});

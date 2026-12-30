@@ -10,10 +10,10 @@ renderModels=function(){
   const groups=new Map();
   for(const m of models){
     if(q && !(m.name.toLowerCase().includes(q)||m.id.toLowerCase().includes(q))) continue;
-    const g=favs.has(m.id)?"⭐ โปรด":providerOf(m);
+    const g=favs.has(m.id)?"โปรด":providerOf(m);
     (groups.get(g)||groups.set(g,[]).get(g)).push(m);
   }
-  const order=[...groups.keys()].sort((a,b)=>a==="⭐ โปรด"?-1:b==="⭐ โปรด"?1:a==="Gemini (Google)"?-1:b==="Gemini (Google)"?1:a.localeCompare(b));
+  const order=[...groups.keys()].sort((a,b)=>a==="โปรด"?-1:b==="โปรด"?1:a==="Gemini (Google)"?-1:b==="Gemini (Google)"?1:a.localeCompare(b));
   $("model").replaceChildren(...order.map(g=>el("optgroup",{label:g},...groups.get(g).map(m=>new Option(`${m.name} (${m.id})`,m.id)))));
   const best=[prev,store.get("model",""),info.defaultModel,"gemini-helium"].find(id=>models.some(m=>m.id===id)&&[...$("model").options].some(o=>o.value===id));
   $("model").value = best || $("model").options[0]?.value || "";
@@ -33,7 +33,7 @@ renderModels=function(){
 /* ---------- พิมพ์ด้วยเสียง ---------- */
 { const Recog=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(Recog){
-    const mic=el("button",{className:"icon",title:"พิมพ์ด้วยเสียง",textContent:"🎤"});
+    const mic=el("button",{className:"icon",title:"พิมพ์ด้วยเสียง",textContent:"♪"});
     $("file").closest("label").after(mic);
     let rec=null, base="";
     mic.onclick=()=>{
@@ -55,12 +55,12 @@ if(window.speechSynthesis){
     const box=baseBubble(m,i);
     if(m.role==="model" && m.text){
       const acts=box.querySelector(".acts");
-      const sp=el("button",{textContent:"🔊 อ่าน",onclick:()=>{
-        if(speechSynthesis.speaking && sp.dataset.on){ speechSynthesis.cancel(); sp.textContent="🔊 อ่าน"; delete sp.dataset.on; return }
+      const sp=el("button",{textContent:"อ่าน",onclick:()=>{
+        if(speechSynthesis.speaking && sp.dataset.on){ speechSynthesis.cancel(); sp.textContent="อ่าน"; delete sp.dataset.on; return }
         speechSynthesis.cancel();
         const u=new SpeechSynthesisUtterance(m.text.replace(/[*_`#>\[\]()]/g," ").slice(0,8000)); u.lang="th-TH";
-        u.onend=u.onerror=()=>{ sp.textContent="🔊 อ่าน"; delete sp.dataset.on };
-        sp.textContent="⏸ หยุด"; sp.dataset.on="1"; speechSynthesis.speak(u);
+        u.onend=u.onerror=()=>{ sp.textContent="อ่าน"; delete sp.dataset.on };
+        sp.textContent="หยุด"; sp.dataset.on="1"; speechSynthesis.speak(u);
       }});
       acts?.append(sp);
     }
@@ -75,8 +75,8 @@ renderChats=function(){
   const list=chats.filter(c=>c.title.toLowerCase().includes(q)).sort((a,b)=>(b.pinned||0)-(a.pinned||0)||(b.updated||0)-(a.updated||0));
   $("chats").replaceChildren(...list.map(c=>{
     const row=el("div",{className:"item"+(c===chat?" on":"")},
-      el("button",{className:"pick",textContent:(c.pinned?"📌 ":"")+c.title,onclick:()=>{stop();chat=c;pending=[];renderAll();document.body.classList.remove("open")}}),
-      el("button",{textContent:c.pinned?"📌":"📍",title:c.pinned?"เลิกปักหมุด":"ปักหมุด",onclick:()=>{c.pinned=c.pinned?0:1;save(c);renderChats()}}),
+      el("button",{className:"pick",textContent:(c.pinned?"":"")+c.title,onclick:()=>{stop();chat=c;pending=[];renderAll();document.body.classList.remove("open")}}),
+      el("button",{textContent:c.pinned?"◉":"○",title:c.pinned?"เลิกปักหมุด":"ปักหมุด",onclick:()=>{c.pinned=c.pinned?0:1;save(c);renderChats()}}),
       el("button",{textContent:"✎",title:"เปลี่ยนชื่อ",onclick:()=>{const t=prompt("ชื่อแชต",c.title)?.trim();if(t){c.title=t.slice(0,60);save(c);renderChats()}}}),
       el("button",{textContent:"⬇",title:"ส่งออกเป็น Markdown",onclick:()=>exportChat(c)}),
       el("button",{textContent:"✕",title:"ลบ",onclick:async()=>{if(!confirm("ลบแชตนี้?"))return;if(c===chat)stop();chats=chats.filter(x=>x!==c);await db("readwrite",s=>s.delete(c.id));cloudDelete(c.id);c===chat?newChat():renderChats()}}),

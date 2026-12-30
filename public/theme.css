@@ -1,0 +1,42 @@
+:root{--bg:#f7f7fa;--side:#eeeef3;--card:#fff;--text:#1f2028;--mute:#6c6e7c;--line:#dddee6;--accent:#4f5fd6;--user:#e7e8f2}
+:root[data-theme=dark]{--bg:#1b1c22;--side:#15161b;--card:#25272f;--text:#e9eaf0;--mute:#9a9cab;--line:#353844;--accent:#8290ff;--user:#2b2e3a}
+body{font-size:var(--fs,16px)}
+.logo{display:inline-block;width:20px;height:20px;background:var(--accent);vertical-align:-3px;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)}
+.brand{font:650 19px system-ui,sans-serif;padding:4px 8px}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;flex:none}
+#side{width:280px;padding:12px 10px;gap:6px}
+#side .btn{display:flex;align-items:center;gap:10px;border:0;background:none;text-align:left;padding:7px 10px}
+#side .btn:hover{background:var(--line)}
+#newChat.btn.primary{color:var(--accent);font-weight:600;background:none}
+#search{margin:2px 0}
+.group{font-size:12px;color:var(--mute);padding:14px 8px 4px}
+.item button:not(.pick){opacity:0;width:24px;height:26px;display:grid;place-items:center}
+.item:hover button,.item:focus-within button,.item.on button{opacity:1}
+.item button svg.i{width:14px;height:14px}
+@media(hover:none){.item button:not(.pick){opacity:1}}
+.sidefoot{border-top:1px solid var(--line);padding-top:8px;gap:2px}
+.me{display:flex;justify-content:space-between;align-items:center;text-align:left}
+#menu{display:inline-grid}
+@media(min-width:761px){body.mini #side{display:none}}
+header{min-height:56px}
+#msgs,footer>*{max-width:740px}
+.hello{margin-top:18vh}
+.hello h1{font:400 36px/1.4 Georgia,"Noto Serif Thai",serif;display:flex;justify-content:center;align-items:center;gap:14px}
+.hello h1::before{content:"";width:28px;height:28px;background:var(--accent);clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)}
+.msg{margin:26px 0}
+.msg.user .text{border-radius:14px}
+.acts{opacity:0;transition:opacity .15s}
+.msg:hover .acts,.msg:focus-within .acts,.msg:last-child .acts{opacity:.8}
+@media(hover:none){.acts{opacity:.8}}
+#composer{border-radius:20px;padding:12px;box-shadow:0 8px 30px #0000001a}
+#composer:focus-within{border-color:var(--mute)}
+.tools{flex-wrap:wrap}
+.tools select{width:auto;max-width:170px;border:0;background:transparent;font-size:13px;padding:4px;text-overflow:ellipsis}
+.chip{display:inline-flex;align-items:center;gap:6px}
+.chip svg.i{width:14px;height:14px}
+.send{display:grid;place-items:center;border-radius:10px}
+dialog{box-shadow:0 20px 60px #0005}
+#palette{margin-top:12vh;padding:10px}
+#palList{max-height:50dvh;overflow:auto;margin-top:6px}
+#palList button{display:block;width:100%;text-align:left;padding:8px 10px}
+#palList button:hover,#palList button.on{background:var(--line)}

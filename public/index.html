@@ -6,11 +6,12 @@
 <title>Nova Chat</title>
 <link rel="stylesheet" href="vendor/highlight.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="theme.css">
 </head>
 <body class="locked">
 <div id="auth">
   <form id="authForm">
-    <div class="brand"><span class="logo">✦</span> Nova Chat</div>
+    <div class="brand"><span class="logo"></span> Nova Chat</div>
     <h2 id="authTitle">เข้าสู่ระบบ</h2>
     <input id="aName" placeholder="ชื่อผู้ใช้" autocomplete="username" required>
     <input id="aPass" type="password" placeholder="รหัสผ่าน (8 ตัวขึ้นไป)" autocomplete="current-password" required>
@@ -22,15 +23,15 @@
   </form>
 </div>
 <aside id="side">
-  <div class="brand"><span class="logo">✦</span> Nova Chat</div>
-  <button id="newChat" class="btn primary">+ แชตใหม่</button>
+  <div class="brand"><span class="logo"></span> Nova Chat</div>
+  <button id="newChat" class="btn primary">แชตใหม่</button>
   <input id="search" placeholder="ค้นหาแชต">
   <nav id="chats"></nav>
   <div class="sidefoot">
-    <button class="btn" data-open="rolesDlg">◈ บทบาท</button>
-    <button class="btn" data-open="promptsDlg">≡ คลังพร้อมท์</button>
-    <button class="btn" data-open="setDlg">✱ ตั้งค่า</button>
-    <button id="adminBtn" class="btn" hidden>◆ แผงแอดมิน</button>
+    <button class="btn" data-open="rolesDlg">บทบาท</button>
+    <button class="btn" data-open="promptsDlg">คลังพร้อมท์</button>
+    <button class="btn" data-open="setDlg">ตั้งค่า</button>
+    <button id="adminBtn" class="btn" hidden>แผงแอดมิน</button>
     <div class="me"><span id="who"></span><button id="logout" class="btn">ออกจากระบบ</button></div>
   </div>
 </aside>
@@ -54,8 +55,8 @@
       <textarea id="input" rows="1" placeholder="พิมพ์ข้อความ หรือลากไฟล์มาวาง"></textarea>
       <div class="tools">
         <label class="icon" title="แนบไฟล์">＋<input id="file" type="file" multiple hidden></label>
-        <button id="web" class="chip" aria-pressed="false">⊕ ค้นเว็บ</button>
-        <button id="code" class="chip" aria-pressed="false">λ รันโค้ด</button>
+        <button id="web" class="chip" aria-pressed="false">ค้นเว็บ</button>
+        <button id="code" class="chip" aria-pressed="false">รันโค้ด</button>
         <span class="grow"></span>
         <button id="send" class="send" aria-label="ส่ง">↑</button>
       </div>
@@ -132,5 +133,6 @@
 <script src="features3.js"></script>
 <script src="features4.js"></script>
 <script src="admin.js"></script>
+<script src="ui.js"></script>
 </body>
 </html>

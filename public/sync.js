@@ -29,7 +29,7 @@ async function cloudPull(){
     if(local) chats[chats.indexOf(local)]=remote; else chats.push(remote);
     await localSave(remote);
   }
-  for(const c of chats){ await uploadAll(c); if(!(c.id in index) || c.messages.some(m=>m.atts?.some(a=>a.sid))){ await localSave(c); await cloudSave(c) } }
+  for(const c of chats){ const n=noSid(c); await uploadAll(c); if(!(c.id in index) || (c.updated||0)>index[c.id] || noSid(c)<n){ await localSave(c); await cloudSave(c) } }
   chats.sort((a,b)=>(b.updated||0)-(a.updated||0)); renderChats();
 }
 const draftKey=()=>"draft:"+me.name;
@@ -39,6 +39,8 @@ $("input").addEventListener("keydown",()=>setTimeout(()=>me&&store.set(draftKey(
 
 /* ---------- ไฟล์แนบบนเซิร์ฟเวอร์ ---------- */
 const PART=3*1048576, uploading=new WeakMap();
+const noSid=c=>c.messages.flatMap(m=>m.atts||[]).filter(a=>!a.sid).length;
+let quotaOut=false; // ฐานข้อมูลเต็มแล้ว หยุดยิงซ้ำจนกว่าจะโหลดหน้าใหม่
 async function uploadAtt(a){
   const id=crypto.randomUUID();
   await api("file-start",{id,name:a.name,size:a.blob.size});
@@ -50,14 +52,14 @@ async function uploadAtt(a){
 }
 async function uploadAll(c){
   for(const m of c.messages) for(const a of m.atts||[]){
-    if(!a.blob || a.sid || !a.blob.size) continue;
-    if(!uploading.has(a)) uploading.set(a,uploadAtt(a).catch(e=>toast(`เก็บ ${a.name} บนเซิร์ฟเวอร์ไม่ได้: ${e.message}`)));
+    if(quotaOut || !a.blob || a.sid || !a.blob.size) continue;
+    if(!uploading.has(a)) uploading.set(a,uploadAtt(a).catch(e=>(quotaOut=/max requests limit/i.test(e.message), toast(`เก็บ ${a.name} บนเซิร์ฟเวอร์ไม่ได้: ${e.message}`))));
     await uploading.get(a);
   }
 }
 async function fetchAtt(a){
   if(!a.sid) return;
-  if(a.blob) return void api("file-touch",{id:a.sid}).catch(()=>{});
+  if(a.blob){ const k="touch:"+a.sid; if(Date.now()-store.get(k,0)>864e5){ store.set(k,Date.now()); api("file-touch",{id:a.sid}).catch(()=>{}) } return }
   const parts=[];
   for(let i=0;i*PART<a.size;i++){
     const res=await fetch(`/api/file-get?id=${a.sid}&i=${i}`);

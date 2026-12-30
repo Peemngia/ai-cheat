@@ -4,7 +4,7 @@ async function renderSecurity(){
   tfa.replaceChildren(el("p",{textContent:"กำลังโหลด..."}));
   if(me.tfa){
     const pw=el("input",{type:"password",placeholder:"รหัสผ่านเพื่อยืนยัน",autocomplete:"current-password"});
-    tfa.replaceChildren(el("p",{textContent:"✅ เปิดใช้ 2FA (ต้องใส่รหัสจากแอป authenticator ตอนเข้าสู่ระบบ) อยู่"}),
+    tfa.replaceChildren(el("p",{textContent:"เปิดใช้ 2FA (ต้องใส่รหัสจากแอป authenticator ตอนเข้าสู่ระบบ) อยู่"}),
       el("div",{className:"row"},pw,btn("ปิดใช้ 2FA",async()=>{
         try{ await api("2fa-disable",{password:pw.value}); toast("ปิด 2FA แล้ว"); me.tfa=false; renderSecurity() }catch(e){ toast(e.message) }
       },"btn")));
@@ -45,10 +45,10 @@ renderChats=function(){
     ...list.map(c=>{
     const matched=q && !c.title.toLowerCase().includes(q) && !(c.tag||"").toLowerCase().includes(q);
     return el("div",{className:"item"+(c===chat?" on":"")},
-      el("button",{className:"pick",textContent:(c.pinned?"📌 ":"")+c.title+(c.tag?` #${c.tag}`:"")+(matched?" 🔎":""),onclick:()=>{stop();chat=c;pending=[];renderAll();document.body.classList.remove("open")}}),
-      el("button",{textContent:c.pinned?"📌":"📍",title:c.pinned?"เลิกปักหมุด":"ปักหมุด",onclick:()=>{c.pinned=c.pinned?0:1;save(c);renderChats()}}),
+      el("button",{className:"pick",textContent:(c.pinned?"":"")+c.title+(c.tag?` #${c.tag}`:"")+(matched?"":""),onclick:()=>{stop();chat=c;pending=[];renderAll();document.body.classList.remove("open")}}),
+      el("button",{textContent:c.pinned?"◉":"○",title:c.pinned?"เลิกปักหมุด":"ปักหมุด",onclick:()=>{c.pinned=c.pinned?0:1;save(c);renderChats()}}),
       el("button",{textContent:"✎",title:"เปลี่ยนชื่อ",onclick:()=>{const t=prompt("ชื่อแชต",c.title)?.trim();if(t){c.title=t.slice(0,60);save(c);renderChats()}}}),
-      el("button",{textContent:"🏷",title:"แท็ก",onclick:()=>{const t=prompt("แท็กแชตนี้ (เว้นว่างเพื่อลบแท็ก)",c.tag||"")?.trim().slice(0,20);c.tag=t||"";save(c);renderChats()}}),
+      el("button",{textContent:"#",title:"แท็ก",onclick:()=>{const t=prompt("แท็กแชตนี้ (เว้นว่างเพื่อลบแท็ก)",c.tag||"")?.trim().slice(0,20);c.tag=t||"";save(c);renderChats()}}),
       el("button",{textContent:"⬇",title:"ส่งออกเป็น Markdown",onclick:()=>exportChat(c)}),
       el("button",{textContent:"✕",title:"ลบ",onclick:async()=>{if(!confirm("ลบแชตนี้?"))return;if(c===chat)stop();chats=chats.filter(x=>x!==c);await db("readwrite",s=>s.delete(c.id));cloudDelete(c.id);c===chat?newChat():renderChats()}}),
     );
@@ -56,7 +56,7 @@ renderChats=function(){
 };
 
 /* ---------- เปรียบเทียบหลายโมเดลพร้อมกัน ---------- */
-{ const cmpBtn=el("button",{className:"icon",title:"เปรียบเทียบหลายโมเดล",textContent:"⚖"});
+{ const cmpBtn=el("button",{className:"icon",title:"เปรียบเทียบหลายโมเดล",textContent:"⇆"});
   $("send").before(cmpBtn);
   cmpBtn.onclick=async()=>{
     const q=$("input").value.trim(); if(!q) return toast("พิมพ์คำถามก่อน");
