@@ -44,3 +44,22 @@ dialog{box-shadow:0 20px 60px #0005}
 #slash button{display:block;width:100%;text-align:left;padding:5px 8px}
 #slash button.on,#slash button:hover{background:var(--line)}
 #quote{position:fixed;right:20px;bottom:150px;z-index:6;box-shadow:0 6px 20px #0004}
+/* ชื่อแชตเต็มช่อง ปุ่มจัดการลอยทับเฉพาะตอนชี้ */
+.item{position:relative;flex-wrap:nowrap}
+.item .pick{width:100%}
+.item button:not(.pick){display:none;opacity:1}
+.item:hover button:not(.pick),.item:focus-within button:not(.pick){display:grid}
+.item:hover .pick,.item:focus-within .pick{flex:1;width:auto}
+@media(hover:none){.item.on button:not(.pick){display:grid}.item.on .pick{width:auto}}
+header{flex-wrap:wrap}
+#find{margin:0 16px;width:auto}
+.swatch{width:28px;height:28px;border-radius:50%}
+.wide-chat #msgs,.wide-chat footer>*{max-width:1100px}
+.mark{border-bottom:1px solid var(--line);padding:8px 0}
+.mark p{margin:4px 0;font-size:14px}
+.btn,.chip,.icon,.item,.send{transition:background .15s,border-color .15s,transform .15s}
+.btn:hover,.chip:hover,.send:hover{transform:translateY(-1px)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.msg:last-child,.hello{animation:rise .3s ease-out}
+dialog[open]{animation:rise .2s ease-out}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
